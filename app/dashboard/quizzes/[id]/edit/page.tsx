@@ -56,16 +56,36 @@ export default async function EditQuizPage({
     end_time: quiz.end_time || null,
   };
 
-  const formattedQuestions = questions?.map(q => ({
-    id: q.id,
-    text: q.question_text,
-    points: q.points,
-    options: options?.filter(o => o.question_id === q.id).map(o => ({
-      id: o.id,
-      text: o.option_text,
-      isCorrect: o.is_correct
-    })) || []
-  })) || [];
+  const formattedQuestions = questions?.map(q => {
+    let parsedText = q.question_text;
+    let statements: string[] | undefined = undefined;
+
+    try {
+      if (parsedText.startsWith('{') && parsedText.includes('"_type"')) {
+        const parsed = JSON.parse(parsedText);
+        if (parsed._type === 'complex') {
+          parsedText = parsed.text;
+          if (parsed.statements && parsed.statements.length > 0) {
+            statements = parsed.statements;
+          }
+        }
+      }
+    } catch (e) {
+      // ignore
+    }
+
+    return {
+      id: q.id,
+      text: parsedText,
+      statements,
+      points: q.points,
+      options: options?.filter(o => o.question_id === q.id).map(o => ({
+        id: o.id,
+        text: o.option_text,
+        isCorrect: o.is_correct
+      })) || []
+    };
+  }) || [];
 
   return (
     <EditQuizClient

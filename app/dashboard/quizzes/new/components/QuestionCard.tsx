@@ -45,6 +45,31 @@ export default function QuestionCard({ question, index, canDelete, onChange, onD
     });
   };
 
+  const addStatement = () => {
+    onChange({
+      ...question,
+      statements: [...(question.statements || []), ""]
+    });
+  };
+
+  const updateStatementText = (index: number, text: string) => {
+    const newStatements = [...(question.statements || [])];
+    newStatements[index] = text;
+    onChange({
+      ...question,
+      statements: newStatements
+    });
+  };
+
+  const removeStatement = (index: number) => {
+    const newStatements = [...(question.statements || [])];
+    newStatements.splice(index, 1);
+    onChange({
+      ...question,
+      statements: newStatements
+    });
+  };
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
       <div className="bg-slate-50 border-b border-slate-200 p-4 flex justify-between items-center gap-4">
@@ -86,6 +111,31 @@ export default function QuestionCard({ question, index, canDelete, onChange, onD
           className="w-full text-lg font-medium border-b-2 border-slate-200 px-0 py-2 focus:border-blue-600 focus:ring-0 outline-none placeholder:text-slate-300"
         />
 
+        {question.statements !== undefined && question.statements.length > 0 && (
+          <div className="space-y-3 pl-4 border-l-2 border-indigo-200 ml-2 mt-4">
+            <h4 className="text-xs font-bold text-indigo-500 uppercase tracking-widest mb-2">Sub-Statements</h4>
+            {question.statements.map((stmt, sIndex) => (
+              <div key={sIndex} className="flex items-center gap-3">
+                <span className="text-sm font-bold text-slate-400 w-6 shrink-0">{String.fromCharCode(97 + sIndex)})</span>
+                <input
+                  type="text"
+                  placeholder={`Statement ${sIndex + 1}`}
+                  value={stmt}
+                  onChange={(e) => updateStatementText(sIndex, e.target.value)}
+                  className="flex-1 rounded-lg border border-slate-200 px-4 py-2 outline-none focus:border-indigo-600 transition-colors bg-white"
+                />
+                <button
+                  onClick={() => removeStatement(sIndex)}
+                  className="shrink-0 text-slate-300 hover:text-red-500 p-2"
+                  title="Remove Statement"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="space-y-3">
           {question.options.map((opt, oIndex) => (
             <div key={opt.id} className="flex items-center gap-3">
@@ -117,12 +167,20 @@ export default function QuestionCard({ question, index, canDelete, onChange, onD
           ))}
         </div>
 
-        <button
-          onClick={addOption}
-          className="text-sm font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 mt-2"
-        >
-          <Plus className="w-4 h-4" /> Add Option
-        </button>
+        <div className="flex gap-6 mt-4 pt-4 border-t border-slate-100">
+          <button
+            onClick={addOption}
+            className="text-sm font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 transition-colors"
+          >
+            <Plus className="w-4 h-4" /> Add Option
+          </button>
+          <button
+            onClick={addStatement}
+            className="text-sm font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 transition-colors"
+          >
+            <Plus className="w-4 h-4" /> Add Statement
+          </button>
+        </div>
       </div>
     </div>
   );

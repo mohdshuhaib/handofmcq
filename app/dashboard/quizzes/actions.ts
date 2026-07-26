@@ -43,11 +43,15 @@ export async function saveFullQuiz(quizData: any, questionsData: any[]) {
     for (let i = 0; i < questionsData.length; i++) {
       const q = questionsData[i];
 
+      const questionTextToSave = (q.statements && q.statements.length > 0)
+        ? JSON.stringify({ _type: 'complex', text: q.text, statements: q.statements })
+        : q.text;
+
       const { data: newQuestion, error: qError } = await supabase
         .from('questions')
         .insert({
           quiz_id: newQuiz.id,
-          question_text: q.text,
+          question_text: questionTextToSave,
           points: q.points,
           sort_order: i,
         })
@@ -121,13 +125,17 @@ export async function updateFullQuiz(quizId: string, quizData: any, questionsDat
     for (let i = 0; i < questionsData.length; i++) {
       const q = questionsData[i];
 
+      const questionTextToSave = (q.statements && q.statements.length > 0)
+        ? JSON.stringify({ _type: 'complex', text: q.text, statements: q.statements })
+        : q.text;
+
       // Use onConflict to strictly overwrite existing data!
       const { error: qError } = await supabase
         .from('questions')
         .upsert({
           id: q.id,
           quiz_id: quizId,
-          question_text: q.text,
+          question_text: questionTextToSave,
           points: q.points,
           sort_order: i,
         }, { onConflict: 'id' });
@@ -260,13 +268,27 @@ export async function getQuizExportData(quizId: string) {
       .select('*')
       .in('question_id', questions?.map(q => q.id) || []);
 
+    // Format complex questions for export
+    const formattedQuestions = questions?.map(q => {
+      let parsedText = q.question_text;
+      try {
+        if (parsedText.startsWith('{') && parsedText.includes('"_type"')) {
+          const parsed = JSON.parse(parsedText);
+          if (parsed._type === 'complex') {
+            parsedText = parsed.text + (parsed.statements ? ' (' + parsed.statements.join(' | ') + ')' : '');
+          }
+        }
+      } catch (e) {}
+      return { ...q, question_text: parsedText };
+    }) || [];
+
     const { data: submissions } = await supabase
       .from('quiz_submissions')
       .select('*')
       .eq('quiz_id', quizId)
       .order('score', { ascending: false });
 
-    return { success: true, quiz, questions: questions || [], options: options || [], submissions: submissions || [] };
+    return { success: true, quiz, questions: formattedQuestions, options: options || [], submissions: submissions || [] };
   } catch (error: any) {
     console.error("Export error:", error);
     return { error: "Failed to fetch export data." };

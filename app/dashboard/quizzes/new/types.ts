@@ -9,6 +9,7 @@ export interface Question {
   text: string;
   points: number;
   options: Option[];
+  statements?: string[];
 }
 
 export interface IntroField {

@@ -705,9 +705,18 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
         >
 
           {/* Question Header */}
-          <div className="flex items-start font-anek justify-between gap-4 mb-8">
+          <div className="flex items-start font-anek justify-between gap-4 mb-6">
             <h2 className="text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
-              {currentQ.question_text}
+              {(() => {
+                let text = currentQ.question_text;
+                try {
+                  if (text.startsWith('{') && text.includes('"_type"')) {
+                    const parsed = JSON.parse(text);
+                    if (parsed._type === 'complex') return parsed.text;
+                  }
+                } catch(e) {}
+                return text;
+              })()}
             </h2>
             <div className="shrink-0 inline-flex items-center gap-1.5 bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg border border-blue-100 shadow-sm">
               <Award className="w-4 h-4" />
@@ -716,6 +725,37 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
               </span>
             </div>
           </div>
+
+          {/* Sub-statements if it is a complex question */}
+          {(() => {
+            let statements: string[] = [];
+            try {
+              if (currentQ.question_text.startsWith('{') && currentQ.question_text.includes('"_type"')) {
+                const parsed = JSON.parse(currentQ.question_text);
+                if (parsed._type === 'complex' && parsed.statements) {
+                  statements = parsed.statements;
+                }
+              }
+            } catch(e) {}
+            
+            if (statements.length > 0) {
+              return (
+                <div className="mb-8 space-y-3 pl-4 border-l-4 border-indigo-200">
+                  {statements.map((stmt, sIndex) => (
+                    <div key={sIndex} className="flex items-start gap-3">
+                      <span className="text-sm font-bold text-slate-500 shrink-0 uppercase w-6 mt-0.5">
+                        {String.fromCharCode(97 + sIndex)})
+                      </span>
+                      <span className="text-[15px] text-slate-800 font-medium">
+                        {stmt}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              );
+            }
+            return null;
+          })()}
 
           {/* OPTIONS */}
           <div className="space-y-3 mt-auto">
