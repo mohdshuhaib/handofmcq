@@ -1,9 +1,19 @@
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, Clock, XCircle, Search, Medal } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, XCircle, Search, Medal, ChevronLeft, ChevronRight } from "lucide-react";
 
 // FIX: Add 'quiz' to the props interface to map IDs back to labels
 export default function SubmissionsTable({ submissions, questions, quiz }: { submissions: any[], questions: any[], quiz: any }) {
   const [selectedSub, setSelectedSub] = useState<any | null>(null);
+  
+  // Pagination State
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
+  
+  const totalPages = Math.ceil(submissions.length / itemsPerPage);
+  const paginatedSubmissions = submissions.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
 
   const formatTime = (seconds: number) => {
     if (!seconds) return "--";
@@ -32,7 +42,7 @@ export default function SubmissionsTable({ submissions, questions, quiz }: { sub
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {submissions.map((sub) => {
+              {paginatedSubmissions.map((sub) => {
                 const percentage = Math.round((sub.score / sub.total_points) * 100);
                 return (
                   <tr key={sub.id} className="hover:bg-slate-50/50 transition-colors">
@@ -94,6 +104,34 @@ export default function SubmissionsTable({ submissions, questions, quiz }: { sub
             </tbody>
           </table>
         </div>
+        
+        {/* Pagination Controls */}
+        {totalPages > 1 && (
+          <div className="p-4 border-t border-slate-200 flex items-center justify-between bg-slate-50">
+            <span className="text-sm text-slate-500 font-medium">
+              Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, submissions.length)} of {submissions.length} entries
+            </span>
+            <div className="flex items-center gap-2">
+              <button 
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <span className="text-sm font-bold text-slate-700 px-3">
+                Page {currentPage} of {totalPages}
+              </span>
+              <button 
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages}
+                className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* --- RESPONDENT PAPER MODAL --- */}

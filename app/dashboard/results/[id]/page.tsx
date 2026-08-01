@@ -36,25 +36,19 @@ export default async function QuizResultsPage({ params }: { params: Promise<{ id
   // 2. Fetch Submissions
   const { data: submissions } = await supabase
     .from("quiz_submissions")
-    .select("*")
+    .select("id, respondent_name, score, total_points, answers, cheat_warnings, respondent_details, time_taken_seconds, submitted_at")
     .eq("quiz_id", quiz.id);
 
-  // 3. Fetch Original Questions
+  // 3. Fetch Questions and Options
   const { data: questions } = await supabase
     .from("questions")
-    .select("id, question_text, points")
+    .select("id, question_text, points, options (id, question_id, option_text, is_correct)")
     .eq("quiz_id", quiz.id)
     .order("sort_order", { ascending: true });
 
-  // 4. Fetch Options to know what was correct
-  const { data: options } = await supabase
-    .from("options")
-    .select("id, question_id, option_text, is_correct")
-    .in("question_id", questions?.map(q => q.id) || []);
-
   const fullQuestions = questions?.map(q => ({
     ...q,
-    options: options?.filter(o => o.question_id === q.id) || []
+    options: q.options || []
   })) || [];
 
   return (

@@ -19,6 +19,15 @@ export async function saveFullQuiz(quizData: any, questionsData: any[]) {
   }
 
   try {
+    let finalPassword = quizData.quiz_password;
+    if (finalPassword && finalPassword.length > 0) {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(finalPassword);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      finalPassword = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
     const { data: newQuiz, error: quizError } = await supabase
       .from('quizzes')
       .insert({
@@ -27,7 +36,7 @@ export async function saveFullQuiz(quizData: any, questionsData: any[]) {
         description: quizData.description,
         time_limit_seconds: quizData.time_limit_seconds,
         require_password: quizData.require_password,
-        quiz_password: quizData.quiz_password,
+        quiz_password: finalPassword,
         shuffle_questions: quizData.shuffle_questions,
         is_published: quizData.is_published,
         intro_fields: quizData.intro_fields || [],
@@ -90,6 +99,16 @@ export async function updateFullQuiz(quizId: string, quizData: any, questionsDat
   if (!user) return { error: "Unauthorized" };
 
   try {
+    let finalPassword = quizData.quiz_password;
+    // Only hash it if it's not already a 64-character hex string (which means it was left unchanged)
+    if (finalPassword && finalPassword.length > 0 && finalPassword.length !== 64) {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(finalPassword);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      finalPassword = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
     // 1. Update the Quiz Settings
     const { error: quizError } = await supabase
       .from('quizzes')
@@ -98,7 +117,7 @@ export async function updateFullQuiz(quizId: string, quizData: any, questionsDat
         description: quizData.description,
         time_limit_seconds: quizData.time_limit_seconds,
         require_password: quizData.require_password,
-        quiz_password: quizData.quiz_password,
+        quiz_password: finalPassword,
         shuffle_questions: quizData.shuffle_questions,
         is_published: quizData.is_published,
         intro_fields: quizData.intro_fields || [],
@@ -122,26 +141,28 @@ export async function updateFullQuiz(quizId: string, quizData: any, questionsDat
     }
 
     // 3. FORCE Upsert Questions and Options
-    for (let i = 0; i < questionsData.length; i++) {
-      const q = questionsData[i];
-
+    // Build bulk arrays to reduce DB hits
+    const questionsToUpsert = questionsData.map((q, i) => {
       const questionTextToSave = (q.statements && q.statements.length > 0)
         ? JSON.stringify({ _type: 'complex', text: q.text, statements: q.statements })
         : q.text;
+      
+      return {
+        id: q.id,
+        quiz_id: quizId,
+        question_text: questionTextToSave,
+        points: q.points,
+        sort_order: i,
+      };
+    });
 
-      // Use onConflict to strictly overwrite existing data!
-      const { error: qError } = await supabase
-        .from('questions')
-        .upsert({
-          id: q.id,
-          quiz_id: quizId,
-          question_text: questionTextToSave,
-          points: q.points,
-          sort_order: i,
-        }, { onConflict: 'id' });
+    const { error: qError } = await supabase
+      .from('questions')
+      .upsert(questionsToUpsert, { onConflict: 'id' });
+    if (qError) throw qError;
 
-      if (qError) throw qError;
-
+    const allOptionsToUpsert = [];
+    for (const q of questionsData) {
       const currentOptionIds = q.options.map((opt: any) => opt.id);
       if (currentOptionIds.length > 0) {
          await supabase
@@ -150,19 +171,20 @@ export async function updateFullQuiz(quizId: string, quizData: any, questionsDat
           .eq('question_id', q.id)
           .not('id', 'in', `(${currentOptionIds.join(',')})`);
       }
-
+      
       const optionsToUpsert = q.options.map((opt: any) => ({
         id: opt.id,
         question_id: q.id,
         option_text: opt.text,
         is_correct: opt.isCorrect,
       }));
+      allOptionsToUpsert.push(...optionsToUpsert);
+    }
 
-      // Use onConflict to strictly overwrite the correct answers!
+    if (allOptionsToUpsert.length > 0) {
       const { error: optError } = await supabase
         .from('options')
-        .upsert(optionsToUpsert, { onConflict: 'id' });
-
+        .upsert(allOptionsToUpsert, { onConflict: 'id' });
       if (optError) throw optError;
     }
 
@@ -259,14 +281,9 @@ export async function getQuizExportData(quizId: string) {
 
     const { data: questions } = await supabase
       .from('questions')
-      .select('*')
+      .select('*, options(*)')
       .eq('quiz_id', quizId)
       .order('sort_order', { ascending: true });
-
-    const { data: options } = await supabase
-      .from('options')
-      .select('*')
-      .in('question_id', questions?.map(q => q.id) || []);
 
     // Format complex questions for export
     const formattedQuestions = questions?.map(q => {
@@ -281,14 +298,17 @@ export async function getQuizExportData(quizId: string) {
       } catch (e) {}
       return { ...q, question_text: parsedText };
     }) || [];
+    
+    // Extract options from the nested query
+    const options = questions?.flatMap(q => q.options) || [];
 
     const { data: submissions } = await supabase
       .from('quiz_submissions')
-      .select('*')
+      .select('id, respondent_name, score, total_points, answers, cheat_warnings, respondent_details, time_taken_seconds, submitted_at')
       .eq('quiz_id', quizId)
       .order('score', { ascending: false });
 
-    return { success: true, quiz, questions: formattedQuestions, options: options || [], submissions: submissions || [] };
+    return { success: true, quiz, questions: formattedQuestions, options: options, submissions: submissions || [] };
   } catch (error: any) {
     console.error("Export error:", error);
     return { error: "Failed to fetch export data." };

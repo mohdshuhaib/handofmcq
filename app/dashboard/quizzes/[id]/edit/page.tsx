@@ -28,18 +28,12 @@ export default async function EditQuizPage({
 
   if (quizError || !quiz) redirect("/dashboard/quizzes");
 
-  // 2. Fetch Questions
+  // 2. Fetch Questions and Options in a single optimized nested query
   const { data: questions } = await supabase
     .from("questions")
-    .select("*")
+    .select("*, options(*)")
     .eq("quiz_id", quiz.id)
     .order("sort_order", { ascending: true });
-
-  // 3. Fetch Options for those questions
-  const { data: options } = await supabase
-    .from("options")
-    .select("*")
-    .in("question_id", questions?.map(q => q.id) || []);
 
   // 4. Format the data to match our Frontend Types perfectly
   const formattedQuizState = {
@@ -79,7 +73,7 @@ export default async function EditQuizPage({
       text: parsedText,
       statements,
       points: q.points,
-      options: options?.filter(o => o.question_id === q.id).map(o => ({
+      options: q.options?.map((o: any) => ({
         id: o.id,
         text: o.option_text,
         isCorrect: o.is_correct

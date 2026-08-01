@@ -38,25 +38,19 @@ export async function getPublicQuiz(quizId: string) {
     };
   }
 
-  // 2. Fetch Questions
+  // 2. Fetch Questions and Options
   const { data: questions } = await supabase
     .from('questions')
-    .select('id, question_text, points')
+    .select('id, question_text, points, options(id, question_id, option_text)')
     .eq('quiz_id', quizId)
     .order('sort_order', { ascending: true });
 
   if (!questions) return { status: "unavailable", error: "No questions found." };
 
-  // 3. Fetch Options (CRITICAL: Do NOT select 'is_correct' here to prevent DevTools cheating)
-  const { data: options } = await supabase
-    .from('options')
-    .select('id, question_id, option_text')
-    .in('question_id', questions.map(q => q.id));
-
   // Map options to questions
   const formattedQuestions = questions.map(q => ({
     ...q,
-    options: options?.filter(o => o.question_id === q.id) || []
+    options: q.options || []
   }));
 
   // Shuffle questions if enabled
@@ -141,7 +135,20 @@ export async function verifyQuizPassword(quizId: string, passwordAttempt: string
     .eq('id', quizId)
     .single();
 
-  if (!data) return false;
+  if (!data || !data.quiz_password) return false;
+  
+  const savedPassword = data.quiz_password;
+  
+  // If it's a new hashed password, it will be exactly 64 chars long (SHA-256 hex)
+  if (savedPassword.length === 64) {
+    const encoder = new TextEncoder();
+    const data = encoder.encode(passwordAttempt);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    return hashHex === savedPassword;
+  }
 
-  return data.quiz_password === passwordAttempt;
+  // Fallback to plain text for backward compatibility with older quizzes
+  return savedPassword === passwordAttempt;
 }

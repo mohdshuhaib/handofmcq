@@ -47,8 +47,12 @@ export default function QuizStatus({ status, startTime, endTime, quizTitle }: Pr
       const newTime = calculateTimeLeft();
       if (newTime.total <= 0) {
         clearInterval(timer);
-        // Time is up! Refresh the page so the server fetches the now-active quiz
-        window.location.reload();
+        // Time is up! Add JITTER to prevent Thundering Herd DDOS
+        // Spread 2,000 users' reloads randomly over 0 to 5 seconds
+        const jitterMs = Math.random() * 5000;
+        setTimeout(() => {
+          window.location.reload();
+        }, jitterMs);
       } else {
         setTimeLeft(newTime);
       }
