@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Anek_Malayalam } from "next/font/google";
+import { Suspense } from "react";
 import "./globals.css";
+import GlobalLoadingIndicator from "@/components/GlobalLoadingIndicator";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -62,6 +64,9 @@ export default function RootLayout({
       <body
         className={`${inter.variable} ${anekMalayalam.variable} font-inter antialiased bg-slate-950 text-slate-50 selection:bg-blue-500/30 selection:text-blue-200 min-h-screen`}
       >
+        <Suspense fallback={null}>
+          <GlobalLoadingIndicator />
+        </Suspense>
         {children}
       </body>
     </html>

@@ -8,7 +8,7 @@ export async function getPublicQuiz(quizId: string) {
   // 1. Fetch the quiz details
   const { data: quiz, error: quizError } = await supabase
     .from('quizzes')
-    .select('id, title, description, time_limit_seconds, require_password, quiz_password, shuffle_questions, is_published, intro_fields, show_results, start_time, end_time')
+    .select('id, title, description, time_limit_seconds, require_password, quiz_password, shuffle_questions, is_published, intro_fields, show_results, max_warnings, candidate_mode, languages, start_time, end_time')
     .eq('id', quizId)
     .single();
 
@@ -151,4 +151,39 @@ export async function verifyQuizPassword(quizId: string, passwordAttempt: string
 
   // Fallback to plain text for backward compatibility with older quizzes
   return savedPassword === passwordAttempt;
+}
+
+export async function verifyCandidateId(quizId: string, candidateId: string) {
+  const supabase = await createClient();
+  const cleanId = candidateId.trim().toLowerCase();
+  if (!cleanId) {
+    return { valid: false, error: "Please enter your Participant ID." };
+  }
+
+  const { data, error } = await supabase
+    .from('quizzes')
+    .select('allowed_users')
+    .eq('id', quizId)
+    .single();
+
+  if (error || !data || !Array.isArray(data.allowed_users)) {
+    return { valid: false, error: "Unable to verify ID. Please contact the organizer." };
+  }
+
+  const matched = data.allowed_users.find(
+    (u: any) => String(u?.id || "").trim().toLowerCase() === cleanId
+  );
+
+  if (!matched) {
+    return { valid: false, error: "ID not found. You are not registered for this quiz." };
+  }
+
+  return {
+    valid: true,
+    user: {
+      id: String(matched.id),
+      name: String(matched.name || "Participant"),
+      college: String(matched.college || ""),
+    },
+  };
 }

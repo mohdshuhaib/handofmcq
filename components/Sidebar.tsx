@@ -12,7 +12,8 @@ import {
   Sparkles,
   ChevronUp,
   Menu,
-  X
+  X,
+  ShieldAlert
 } from "lucide-react";
 
 // Import the signout Server Action
@@ -31,10 +32,13 @@ export default function Sidebar({ userEmail, userName }: { userEmail: string, us
     setIsMobileProfileOpen(false);
   }, [pathname]);
 
+  const isSuperAdmin = userEmail.toLowerCase() === "mcqadmin@gmail.com";
+
   const navLinks = [
     { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     { name: "My Quizzes", href: "/dashboard/quizzes", icon: FileQuestion },
     { name: "Results", href: "/dashboard/results", icon: Users },
+    ...(isSuperAdmin ? [{ name: "Admin Panel", href: "/dashboard/admin", icon: ShieldAlert }] : []),
   ];
 
   // Helper function to correctly determine active state

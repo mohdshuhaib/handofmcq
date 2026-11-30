@@ -1,7 +1,10 @@
+import { LanguageCode } from "@/utils/quizLanguages";
+
 export interface Option {
   id: string;
   text: string;
   isCorrect: boolean;
+  translations?: Partial<Record<LanguageCode, string>>;
 }
 
 export interface Question {
@@ -10,6 +13,8 @@ export interface Question {
   points: number;
   options: Option[];
   statements?: string[];
+  translations?: Partial<Record<LanguageCode, string>>;
+  multiStatements?: Partial<Record<LanguageCode, string>>[];
 }
 
 export interface IntroField {
@@ -18,6 +23,12 @@ export interface IntroField {
   type: 'text' | 'email' | 'tel' | 'select';
   options?: string[]; // Used only if type is 'select'
   required: boolean;
+}
+
+export interface AllowedUser {
+  id: string;
+  name: string;
+  college: string;
 }
 
 export interface QuizState {
@@ -30,6 +41,11 @@ export interface QuizState {
   is_published: boolean;
   intro_fields: IntroField[];
   show_results: boolean;
-  start_time: string | null; // NEW: Schedule Start
-  end_time: string | null;   // NEW: Schedule End
+  max_warnings?: number;
+  candidate_mode?: 'normal' | 'restricted';
+  allowed_users?: AllowedUser[];
+  question_mode?: 'normal' | 'multilang';
+  languages?: LanguageCode[];
+  start_time: string | null;
+  end_time: string | null;
 }

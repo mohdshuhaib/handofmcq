@@ -1,4 +1,4 @@
-import { Save } from "lucide-react";
+import { Save, Loader2 } from "lucide-react";
 
 interface Props {
   questionCount: number;
@@ -17,16 +17,16 @@ export default function StickySaveBar({ questionCount, isSaving, onSave }: Props
            <button
             onClick={() => onSave(false)}
             disabled={isSaving}
-            className="flex-1 sm:flex-none rounded-lg border border-slate-300 bg-white px-6 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 active:scale-95 transition-all disabled:opacity-50"
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-6 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 active:scale-95 transition-all disabled:opacity-50"
           >
-            Save as Draft
+            {isSaving ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving...</> : "Save as Draft"}
           </button>
           <button
             onClick={() => onSave(true)}
             disabled={isSaving}
             className="flex-1 sm:flex-none flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-8 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 active:scale-95 transition-all disabled:opacity-50"
           >
-            {isSaving ? "Saving..." : <><Save className="w-4 h-4" /> Publish Quiz</>}
+            {isSaving ? <><Loader2 className="w-4 h-4 animate-spin" /> Publishing...</> : <><Save className="w-4 h-4" /> Publish Quiz</>}
           </button>
         </div>
       </div>

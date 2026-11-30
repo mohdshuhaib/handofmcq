@@ -2,6 +2,12 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { revalidatePath } from "next/cache";
+import {
+  serializeQuestionPayload,
+  serializeOptionPayload,
+  getLocalizedText,
+  LanguageCode,
+} from "@/utils/quizLanguages";
 
 // Helper to safely convert local datetime to an ISO string for Supabase
 const formatToISO = (dateStr: string | null) => {
@@ -28,6 +34,9 @@ export async function saveFullQuiz(quizData: any, questionsData: any[]) {
       finalPassword = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
     }
 
+    const isMultiLang = quizData.question_mode === 'multilang' && Array.isArray(quizData.languages) && quizData.languages.length > 0;
+    const languages: LanguageCode[] = isMultiLang ? quizData.languages : ['eng'];
+
     const { data: newQuiz, error: quizError } = await supabase
       .from('quizzes')
       .insert({
@@ -41,6 +50,10 @@ export async function saveFullQuiz(quizData: any, questionsData: any[]) {
         is_published: quizData.is_published,
         intro_fields: quizData.intro_fields || [],
         show_results: quizData.show_results !== undefined ? quizData.show_results : true,
+        max_warnings: quizData.max_warnings || 3,
+        candidate_mode: quizData.candidate_mode || 'normal',
+        allowed_users: quizData.allowed_users || [],
+        languages: languages,
         start_time: formatToISO(quizData.start_time),
         end_time: formatToISO(quizData.end_time)
       })
@@ -49,37 +62,46 @@ export async function saveFullQuiz(quizData: any, questionsData: any[]) {
 
     if (quizError) throw quizError;
 
-    for (let i = 0; i < questionsData.length; i++) {
-      const q = questionsData[i];
+    // Bulk insert all questions in a single DB call
+    if (questionsData.length > 0) {
+      const questionsToInsert = questionsData.map((q, i) => ({
+        quiz_id: newQuiz.id,
+        question_text: serializeQuestionPayload(q, isMultiLang, languages),
+        points: q.points,
+        sort_order: i,
+      }));
 
-      const questionTextToSave = (q.statements && q.statements.length > 0)
-        ? JSON.stringify({ _type: 'complex', text: q.text, statements: q.statements })
-        : q.text;
-
-      const { data: newQuestion, error: qError } = await supabase
+      const { data: insertedQuestions, error: qError } = await supabase
         .from('questions')
-        .insert({
-          quiz_id: newQuiz.id,
-          question_text: questionTextToSave,
-          points: q.points,
-          sort_order: i,
-        })
-        .select()
-        .single();
+        .insert(questionsToInsert)
+        .select('id, sort_order');
 
       if (qError) throw qError;
 
-      const optionsToInsert = q.options.map((opt: any) => ({
-        question_id: newQuestion.id,
-        option_text: opt.text,
-        is_correct: opt.isCorrect,
-      }));
+      // Map inserted question IDs back by sort_order and bulk insert all options
+      const questionIdByOrder = new Map<number, string>();
+      insertedQuestions?.forEach((iq: any) => questionIdByOrder.set(iq.sort_order, iq.id));
 
-      const { error: optError } = await supabase
-        .from('options')
-        .insert(optionsToInsert);
+      const allOptionsToInsert: any[] = [];
+      questionsData.forEach((q, i) => {
+        const qId = questionIdByOrder.get(i);
+        if (qId && q.options) {
+          q.options.forEach((opt: any) => {
+            allOptionsToInsert.push({
+              question_id: qId,
+              option_text: serializeOptionPayload(opt, isMultiLang, languages),
+              is_correct: opt.isCorrect,
+            });
+          });
+        }
+      });
 
-      if (optError) throw optError;
+      if (allOptionsToInsert.length > 0) {
+        const { error: optError } = await supabase
+          .from('options')
+          .insert(allOptionsToInsert);
+        if (optError) throw optError;
+      }
     }
 
     revalidatePath('/dashboard/quizzes');
@@ -109,6 +131,9 @@ export async function updateFullQuiz(quizId: string, quizData: any, questionsDat
       finalPassword = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
     }
 
+    const isMultiLang = quizData.question_mode === 'multilang' && Array.isArray(quizData.languages) && quizData.languages.length > 0;
+    const languages: LanguageCode[] = isMultiLang ? quizData.languages : ['eng'];
+
     // 1. Update the Quiz Settings
     const { error: quizError } = await supabase
       .from('quizzes')
@@ -122,6 +147,10 @@ export async function updateFullQuiz(quizId: string, quizData: any, questionsDat
         is_published: quizData.is_published,
         intro_fields: quizData.intro_fields || [],
         show_results: quizData.show_results !== undefined ? quizData.show_results : true,
+        max_warnings: quizData.max_warnings || 3,
+        candidate_mode: quizData.candidate_mode || 'normal',
+        allowed_users: quizData.allowed_users || [],
+        languages: languages,
         start_time: formatToISO(quizData.start_time),
         end_time: formatToISO(quizData.end_time)
       })
@@ -142,19 +171,13 @@ export async function updateFullQuiz(quizId: string, quizData: any, questionsDat
 
     // 3. FORCE Upsert Questions and Options
     // Build bulk arrays to reduce DB hits
-    const questionsToUpsert = questionsData.map((q, i) => {
-      const questionTextToSave = (q.statements && q.statements.length > 0)
-        ? JSON.stringify({ _type: 'complex', text: q.text, statements: q.statements })
-        : q.text;
-      
-      return {
-        id: q.id,
-        quiz_id: quizId,
-        question_text: questionTextToSave,
-        points: q.points,
-        sort_order: i,
-      };
-    });
+    const questionsToUpsert = questionsData.map((q, i) => ({
+      id: q.id,
+      quiz_id: quizId,
+      question_text: serializeQuestionPayload(q, isMultiLang, languages),
+      points: q.points,
+      sort_order: i,
+    }));
 
     const { error: qError } = await supabase
       .from('questions')
@@ -175,7 +198,7 @@ export async function updateFullQuiz(quizId: string, quizData: any, questionsDat
       const optionsToUpsert = q.options.map((opt: any) => ({
         id: opt.id,
         question_id: q.id,
-        option_text: opt.text,
+        option_text: serializeOptionPayload(opt, isMultiLang, languages),
         is_correct: opt.isCorrect,
       }));
       allOptionsToUpsert.push(...optionsToUpsert);
@@ -197,31 +220,33 @@ export async function updateFullQuiz(quizId: string, quizData: any, questionsDat
     if (subFetchErr) console.error("Auto-Regrade fetch error:", subFetchErr);
 
     if (submissions && submissions.length > 0) {
-      for (const sub of submissions) {
-        let newScore = 0;
-        let newTotalPoints = 0;
+      await Promise.all(
+        submissions.map(async (sub) => {
+          let newScore = 0;
+          let newTotalPoints = 0;
 
-        // Regrade based on the fresh data from the UI
-        questionsData.forEach((q: any) => {
-          const pointValue = q.points || 1;
-          newTotalPoints += pointValue;
+          // Regrade based on the fresh data from the UI
+          questionsData.forEach((q: any) => {
+            const pointValue = q.points || 1;
+            newTotalPoints += pointValue;
 
-          const selectedOptionId = sub.answers[q.id];
-          const correctOption = q.options.find((o: any) => o.isCorrect === true);
+            const selectedOptionId = sub.answers[q.id];
+            const correctOption = q.options.find((o: any) => o.isCorrect === true);
 
-          if (selectedOptionId && correctOption && selectedOptionId === correctOption.id) {
-            newScore += pointValue;
-          }
-        });
+            if (selectedOptionId && correctOption && selectedOptionId === correctOption.id) {
+              newScore += pointValue;
+            }
+          });
 
-        // Push corrected scores back to DB
-        const { error: updateErr } = await supabase
-          .from('quiz_submissions')
-          .update({ score: newScore, total_points: newTotalPoints })
-          .eq('id', sub.id);
+          // Push corrected scores back to DB
+          const { error: updateErr } = await supabase
+            .from('quiz_submissions')
+            .update({ score: newScore, total_points: newTotalPoints })
+            .eq('id', sub.id);
 
-        if (updateErr) console.error("Failed to update score for", sub.id, updateErr);
-      }
+          if (updateErr) console.error("Failed to update score for", sub.id, updateErr);
+        })
+      );
     }
 
     // Force Next.js to aggressively clear its caches so UI updates instantly
@@ -285,12 +310,13 @@ export async function getQuizExportData(quizId: string) {
       .eq('quiz_id', quizId)
       .order('sort_order', { ascending: true });
 
-    // Format complex questions for export
+    // Format complex & multilang questions for export
+    const defaultLang = Array.isArray(quiz.languages) && quiz.languages[0] ? quiz.languages[0] : 'eng';
     const formattedQuestions = questions?.map(q => {
-      let parsedText = q.question_text;
+      let parsedText = getLocalizedText(q.question_text, defaultLang);
       try {
-        if (parsedText.startsWith('{') && parsedText.includes('"_type"')) {
-          const parsed = JSON.parse(parsedText);
+        if (q.question_text.startsWith('{') && q.question_text.includes('"_type"')) {
+          const parsed = JSON.parse(q.question_text);
           if (parsed._type === 'complex') {
             parsedText = parsed.text + (parsed.statements ? ' (' + parsed.statements.join(' | ') + ')' : '');
           }
@@ -300,7 +326,10 @@ export async function getQuizExportData(quizId: string) {
     }) || [];
     
     // Extract options from the nested query
-    const options = questions?.flatMap(q => q.options) || [];
+    const options = questions?.flatMap(q => q.options).map((o: any) => ({
+      ...o,
+      option_text: getLocalizedText(o.option_text, defaultLang),
+    })) || [];
 
     const { data: submissions } = await supabase
       .from('quiz_submissions')

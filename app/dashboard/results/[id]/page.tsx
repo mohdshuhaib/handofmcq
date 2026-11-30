@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import ResultsClient from "./components/ResultsClient";
+import { getLocalizedText } from "@/utils/quizLanguages";
 
 export default async function QuizResultsPage({ params }: { params: Promise<{ id: string | string[] }> }) {
   const resolvedParams = await params;
@@ -46,9 +47,14 @@ export default async function QuizResultsPage({ params }: { params: Promise<{ id
     .eq("quiz_id", quiz.id)
     .order("sort_order", { ascending: true });
 
+  const defaultLang = Array.isArray(quiz.languages) && quiz.languages[0] ? quiz.languages[0] : "eng";
   const fullQuestions = questions?.map(q => ({
     ...q,
-    options: q.options || []
+    question_text: getLocalizedText(q.question_text, defaultLang),
+    options: (q.options || []).map((o: any) => ({
+      ...o,
+      option_text: getLocalizedText(o.option_text, defaultLang),
+    }))
   })) || [];
 
   return (

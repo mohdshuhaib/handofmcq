@@ -8,6 +8,7 @@ import { saveFullQuiz } from "../actions";
 import { QuizState, Question } from "./types";
 
 import QuizSettings from "./components/QuizSettings";
+import LanguageModeSelector from "./components/LanguageModeSelector";
 import BulkUploadTools from "./components/BulkUploadTools";
 import QuestionCard from "./components/QuestionCard";
 import StickySaveBar from "./components/StickySaveBar";
@@ -19,8 +20,10 @@ export default function CreateQuizPage() {
 
   const [quiz, setQuiz] = useState<QuizState>({
     title: "", description: "", time_limit_seconds: null, require_password: false,
-    quiz_password: "", shuffle_questions: false, show_results: true, is_published: false, intro_fields: [],
-    start_time: null, end_time: null // <-- NEW
+    quiz_password: "", shuffle_questions: false, show_results: true, max_warnings: 3,
+    candidate_mode: "normal", allowed_users: [], question_mode: "normal", languages: ["eng"],
+    is_published: false, intro_fields: [],
+    start_time: null, end_time: null
   });
 
   const [questions, setQuestions] = useState<Question[]>([{
@@ -88,7 +91,24 @@ export default function CreateQuizPage() {
       {/* Modular Components */}
       <QuizSettings quiz={quiz} onChange={setQuiz} />
 
-      <BulkUploadTools onImport={handleImport} onError={setErrorMsg} />
+      <LanguageModeSelector
+        questionMode={quiz.question_mode || "normal"}
+        languages={quiz.languages || ["eng"]}
+        onChangeMode={(mode) =>
+          setQuiz({
+            ...quiz,
+            question_mode: mode,
+            languages: mode === "multilang" && (!quiz.languages || quiz.languages.length === 0) ? ["eng", "mal"] : quiz.languages,
+          })
+        }
+        onChangeLanguages={(langs) => setQuiz({ ...quiz, languages: langs })}
+      />
+
+      <BulkUploadTools
+        languages={quiz.question_mode === "multilang" ? quiz.languages : undefined}
+        onImport={handleImport}
+        onError={setErrorMsg}
+      />
 
       <div className="space-y-6">
         {questions.map((q, index) => (
@@ -97,6 +117,7 @@ export default function CreateQuizPage() {
             question={q}
             index={index}
             canDelete={questions.length > 1}
+            languages={quiz.question_mode === "multilang" ? quiz.languages : undefined}
             onChange={(updatedQ) => setQuestions(questions.map(old => old.id === q.id ? updatedQ : old))}
             onDelete={() => setQuestions(questions.filter(old => old.id !== q.id))}
           />

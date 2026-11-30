@@ -3,9 +3,11 @@
 import { useState, useEffect, useCallback } from "react";
 import {
   Lock, Clock, AlertTriangle, CheckCircle2, ShieldAlert,
-  XCircle, ArrowLeft, ArrowRight, LayoutGrid, Check, Sparkles, X, ChevronRight, Loader2, Award
+  XCircle, ArrowLeft, ArrowRight, LayoutGrid, Check, Sparkles, X, ChevronRight, Loader2, Award,
+  Globe, ChevronDown
 } from "lucide-react";
-import { submitQuizAndGrade, verifyQuizPassword } from "../actions";
+import { submitQuizAndGrade, verifyQuizPassword, verifyCandidateId } from "../actions";
+import { LANGUAGE_META, LanguageCode, getLocalizedText, isRtlLanguage } from "@/utils/quizLanguages";
 import Link from "next/link";
 
 interface Option { id: string; option_text: string; }
@@ -21,6 +23,9 @@ interface Quiz {
   quiz_password?: string | null;
   intro_fields?: IntroField[] | null;
   show_results: boolean;
+  max_warnings?: number | null;
+  candidate_mode?: 'normal' | 'restricted' | null;
+  languages?: LanguageCode[] | null;
 }
 
 export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions: Question[] }) {
@@ -44,7 +49,17 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
   const [result, setResult] = useState<{ score: number; total: number } | null>(null);
   const [introDetails, setIntroDetails] = useState<Record<string, string>>({});
 
-  const MAX_WARNINGS = 3;
+  // Restricted Candidate ID Login state
+  const [candidateIdInput, setCandidateIdInput] = useState("");
+  const [verifiedUser, setVerifiedUser] = useState<{ id: string; name: string; college: string } | null>(null);
+
+  // Multi-language state
+  const availableLangs: LanguageCode[] =
+    Array.isArray(quiz.languages) && quiz.languages.length > 0 ? quiz.languages : ["eng"];
+  const [activeLang, setActiveLang] = useState<LanguageCode>(availableLangs[0]);
+  const [showLangMenu, setShowLangMenu] = useState(false);
+
+  const MAX_WARNINGS = quiz.max_warnings && quiz.max_warnings >= 1 && quiz.max_warnings <= 5 ? quiz.max_warnings : 3;
 
   const getDisplayName = useCallback(() => {
     if (introDetails['default_name']) return introDetails['default_name'];
@@ -98,7 +113,7 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
     if (warnings >= MAX_WARNINGS && phase === 'active') {
       handleComplete(true);
     }
-  }, [warnings, phase, handleComplete]);
+  }, [warnings, MAX_WARNINGS, phase, handleComplete]);
 
   // Security Effect: Visibility, Context Menu, Shortcuts, and Screenshot Interception
   useEffect(() => {
@@ -147,7 +162,7 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
       document.removeEventListener("paste", disableContext);
       document.removeEventListener("keydown", blockShortcuts);
     };
-  }, [phase]);
+  }, [phase, MAX_WARNINGS]);
 
   const startQuiz = async () => {
     try { await document.documentElement.requestFullscreen(); } catch (e) { }
@@ -159,14 +174,31 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
     e.preventDefault();
     setAuthError("");
 
-    if (quiz.require_password) {
+    if (quiz.require_password || quiz.candidate_mode === "restricted") {
       setIsVerifyingPassword(true);
       try {
-        const isValid = await verifyQuizPassword(quiz.id, password.trim());
-        if (!isValid) {
-          setAuthError("Incorrect password. Please try again.");
-          setIsVerifyingPassword(false);
-          return;
+        if (quiz.require_password) {
+          const isValid = await verifyQuizPassword(quiz.id, password.trim());
+          if (!isValid) {
+            setAuthError("Incorrect password. Please try again.");
+            setIsVerifyingPassword(false);
+            return;
+          }
+        }
+
+        if (quiz.candidate_mode === "restricted") {
+          const idRes = await verifyCandidateId(quiz.id, candidateIdInput.trim());
+          if (!idRes.valid || !idRes.user) {
+            setAuthError(idRes.error || "Invalid Participant ID.");
+            setIsVerifyingPassword(false);
+            return;
+          }
+          setVerifiedUser(idRes.user);
+          setIntroDetails({
+            candidate_id: idRes.user.id,
+            default_name: idRes.user.name,
+            college: idRes.user.college,
+          });
         }
       } catch (error) {
         setAuthError("An error occurred. Please try again.");
@@ -260,51 +292,72 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
 
               <form onSubmit={handleGateSubmit} className="space-y-5">
 
-                {(!quiz.intro_fields || quiz.intro_fields.length === 0) && (
+                {quiz.candidate_mode === "restricted" ? (
                   <div>
                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-                      Full Name *
+                      Participant ID *
                     </label>
-
                     <input
                       type="text"
                       required
-                      value={introDetails['default_name'] || ""}
-                      onChange={e => setIntroDetails({ ...introDetails, 'default_name': e.target.value })}
-                      className="w-full rounded-xl border-0 bg-slate-50/80 px-4 py-3.5 text-slate-900 ring-1 ring-inset ring-slate-200 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-600 outline-none transition-all font-medium"
-                      placeholder="Enter your name"
+                      value={candidateIdInput}
+                      onChange={e => setCandidateIdInput(e.target.value)}
+                      className="w-full rounded-xl border-0 bg-slate-50/80 px-4 py-3.5 text-slate-900 ring-1 ring-inset ring-slate-200 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-600 outline-none transition-all font-bold tracking-wide"
+                      placeholder="Enter your registered ID"
                     />
+                    <p className="text-xs text-slate-400 mt-1.5">
+                      Only registered participant IDs are permitted to enter this exam.
+                    </p>
                   </div>
-                )}
+                ) : (
+                  <>
+                    {(!quiz.intro_fields || quiz.intro_fields.length === 0) && (
+                      <div>
+                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+                          Full Name *
+                        </label>
 
-                {quiz.intro_fields?.map((field) => (
-                  <div key={field.id}>
-                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-                      {field.label} *
-                    </label>
-
-                    {field.type === 'select' ? (
-                      <select
-                        required
-                        value={introDetails[field.id] || ""}
-                        onChange={e => setIntroDetails({ ...introDetails, [field.id]: e.target.value })}
-                        className="w-full rounded-xl border-0 bg-slate-50/80 px-4 py-3.5 text-slate-900 ring-1 ring-inset ring-slate-200 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-600 outline-none transition-all font-medium appearance-none"
-                      >
-                        <option value="" disabled>Select an option...</option>
-                        {field.options?.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                      </select>
-                    ) : (
-                      <input
-                        type={field.type}
-                        required
-                        value={introDetails[field.id] || ""}
-                        onChange={e => setIntroDetails({ ...introDetails, [field.id]: e.target.value })}
-                        className="w-full rounded-xl border-0 bg-slate-50/80 px-4 py-3.5 text-slate-900 ring-1 ring-inset ring-slate-200 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-600 outline-none transition-all font-medium"
-                        placeholder={`Enter ${field.label.toLowerCase()}`}
-                      />
+                        <input
+                          type="text"
+                          required
+                          value={introDetails['default_name'] || ""}
+                          onChange={e => setIntroDetails({ ...introDetails, 'default_name': e.target.value })}
+                          className="w-full rounded-xl border-0 bg-slate-50/80 px-4 py-3.5 text-slate-900 ring-1 ring-inset ring-slate-200 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-600 outline-none transition-all font-medium"
+                          placeholder="Enter your name"
+                        />
+                      </div>
                     )}
-                  </div>
-                ))}
+
+                    {quiz.intro_fields?.map((field) => (
+                      <div key={field.id}>
+                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+                          {field.label} *
+                        </label>
+
+                        {field.type === 'select' ? (
+                          <select
+                            required
+                            value={introDetails[field.id] || ""}
+                            onChange={e => setIntroDetails({ ...introDetails, [field.id]: e.target.value })}
+                            className="w-full rounded-xl border-0 bg-slate-50/80 px-4 py-3.5 text-slate-900 ring-1 ring-inset ring-slate-200 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-600 outline-none transition-all font-medium appearance-none"
+                          >
+                            <option value="" disabled>Select an option...</option>
+                            {field.options?.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                          </select>
+                        ) : (
+                          <input
+                            type={field.type}
+                            required
+                            value={introDetails[field.id] || ""}
+                            onChange={e => setIntroDetails({ ...introDetails, [field.id]: e.target.value })}
+                            className="w-full rounded-xl border-0 bg-slate-50/80 px-4 py-3.5 text-slate-900 ring-1 ring-inset ring-slate-200 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-600 outline-none transition-all font-medium"
+                            placeholder={`Enter ${field.label.toLowerCase()}`}
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </>
+                )}
 
                 {quiz.require_password && (
                   <div className="pt-5 border-t border-slate-100 mt-2">
@@ -412,7 +465,16 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
                   <div>
                     <h4 className="font-bold text-slate-900">Verified Identity</h4>
                     <p className="text-sm text-slate-500 font-medium mt-0.5">
-                      You are registered as <span className="text-slate-900">{getDisplayName()}</span>.
+                      You are registered as <span className="text-slate-900 font-bold">{getDisplayName()}</span>
+                      {verifiedUser?.college ? (
+                        <> from <span className="text-slate-900 font-bold">{verifiedUser.college}</span></>
+                      ) : null}
+                      {verifiedUser?.id ? (
+                        <span className="ml-2 px-2 py-0.5 bg-blue-100 text-blue-700 rounded text-xs font-mono font-bold">
+                          ID: {verifiedUser.id}
+                        </span>
+                      ) : null}
+                      .
                     </p>
                   </div>
                 </div>
@@ -512,22 +574,6 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
             )}
           </div>
         </div>
-
-        {/* --- PROMO BANNER --- */}
-        <div className="mt-8 text-center animate-in fade-in slide-in-from-bottom-4 delay-300 duration-500">
-          <p className="text-slate-500 text-sm font-medium">
-            Build your own secure, proctored exams for free.
-          </p>
-
-          <Link
-            href="https://handofmcq.vercel.app/"
-            className="inline-flex items-center gap-2 mt-2 px-5 py-2.5 bg-white border border-slate-200 rounded-full shadow-sm text-sm font-bold text-slate-900 hover:bg-slate-50 hover:text-blue-600 transition-all group"
-          >
-            <Sparkles className="w-4 h-4 text-blue-500 group-hover:scale-110 transition-transform" />
-            Try Hand of MCQ
-          </Link>
-        </div>
-
       </div>
     );
   }
@@ -553,6 +599,19 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
         <div className="absolute top-[-10%] right-[-10%] w-[40vw] h-[40vw] rounded-full bg-blue-300/30 blur-[120px]"></div>
         <div className="absolute bottom-[-10%] left-[-10%] w-[40vw] h-[40vw] rounded-full bg-indigo-300/30 blur-[120px]"></div>
       </div>
+
+      {/* --- SUBMITTING LOADING OVERLAY --- */}
+      {isSubmitting && (
+        <div className="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-slate-900/60 backdrop-blur-md text-white animate-in fade-in duration-200">
+          <div className="bg-white text-slate-900 rounded-3xl p-8 shadow-2xl flex flex-col items-center gap-4 max-w-xs w-full mx-4 text-center">
+            <Loader2 className="w-10 h-10 text-blue-600 animate-spin" />
+            <div>
+              <h3 className="text-lg font-black">Submitting Test...</h3>
+              <p className="text-xs text-slate-500 mt-1">Please wait while we securely record your answers.</p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* --- WARNING MODAL --- */}
       {warningModal?.show && (
@@ -641,17 +700,66 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
       )}
 
       {/* --- PART 4: TOP HEADER --- */}
-      <header className="relative z-20 bg-white/90 backdrop-blur-xl px-4 py-3 sm:px-6 sm:py-4 flex items-center justify-between rounded-b-[2rem] shadow-lg shadow-black/5 mx-2 sm:mx-4 mt-2 border border-slate-100">
-        <h1 className="font-black text-slate-900 text-lg truncate pr-4 max-w-[65%] tracking-tight">
+      <header className="relative z-40 bg-white/90 backdrop-blur-xl px-4 py-3 sm:px-6 sm:py-4 flex items-center justify-between gap-2 rounded-b-[2rem] shadow-lg shadow-black/5 mx-2 sm:mx-4 mt-2 border border-slate-100">
+        <h1 className="font-black text-slate-900 text-base sm:text-lg truncate pr-2 max-w-[45%] sm:max-w-[55%] tracking-tight">
           {quiz.title}
         </h1>
 
-        <button
-          onClick={() => setShowSubmitModal(true)}
-          className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-md hover:shadow-lg hover:shadow-blue-500/30 transition-all active:scale-95 shrink-0"
-        >
-          Submit
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {availableLangs.length > 1 && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowLangMenu(!showLangMenu)}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs sm:text-sm transition-colors border border-slate-200"
+              >
+                <Globe className="w-4 h-4 text-blue-600" />
+                <span>{LANGUAGE_META[activeLang]?.short || "Eng"}</span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              </button>
+
+              {showLangMenu && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setShowLangMenu(false)}
+                  />
+                  <div className="absolute right-0 mt-2 w-44 bg-white rounded-2xl shadow-xl border border-slate-200 p-1.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+                    {availableLangs.map((lang) => {
+                      const meta = LANGUAGE_META[lang];
+                      const isCurrent = activeLang === lang;
+                      return (
+                        <button
+                          key={lang}
+                          type="button"
+                          onClick={() => {
+                            setActiveLang(lang);
+                            setShowLangMenu(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-bold transition-colors ${
+                            isCurrent
+                              ? "bg-blue-50 text-blue-700"
+                              : "text-slate-700 hover:bg-slate-100"
+                          }`}
+                        >
+                          <span>{meta.label}</span>
+                          <span className="text-[11px] font-semibold opacity-70">{meta.short}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          <button
+            onClick={() => setShowSubmitModal(true)}
+            className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl font-bold text-sm shadow-md hover:shadow-lg hover:shadow-blue-500/30 transition-all active:scale-95 shrink-0"
+          >
+            Submit
+          </button>
+        </div>
       </header>
 
       {/* --- PART 4B: INFO BAR --- */}
@@ -700,6 +808,7 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
       <div className="relative z-10 flex-1 px-4 sm:px-6 pb-[120px] sm:pb-[140px] overflow-y-auto">
 
         <div
+          dir={isRtlLanguage(activeLang) ? "rtl" : "ltr"}
           className="bg-white rounded-[2rem] p-6 sm:p-8 md:p-10 shadow-[0_10px_40px_rgba(0,0,0,0.08)] max-w-3xl mx-auto min-h-[50vh] flex flex-col animate-in slide-in-from-right-4 fade-in duration-300 border border-slate-100"
           key={currentQ.id}
         >
@@ -707,18 +816,9 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
           {/* Question Header */}
           <div className="flex items-start font-anek justify-between gap-4 mb-6">
             <h2 className="text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
-              {(() => {
-                let text = currentQ.question_text;
-                try {
-                  if (text.startsWith('{') && text.includes('"_type"')) {
-                    const parsed = JSON.parse(text);
-                    if (parsed._type === 'complex') return parsed.text;
-                  }
-                } catch(e) {}
-                return text;
-              })()}
+              {getLocalizedText(currentQ.question_text, activeLang, availableLangs)}
             </h2>
-            <div className="shrink-0 inline-flex items-center gap-1.5 bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg border border-blue-100 shadow-sm">
+            <div dir="ltr" className="shrink-0 inline-flex items-center gap-1.5 bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg border border-blue-100 shadow-sm">
               <Award className="w-4 h-4" />
               <span className="font-bold text-sm whitespace-nowrap">
                 {currentQ.points} Mark{currentQ.points !== 1 ? "s" : ""}
@@ -726,21 +826,25 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
             </div>
           </div>
 
-          {/* Sub-statements if it is a complex question */}
+          {/* Sub-statements if it is a complex or multilang question */}
           {(() => {
             let statements: string[] = [];
             try {
               if (currentQ.question_text.startsWith('{') && currentQ.question_text.includes('"_type"')) {
                 const parsed = JSON.parse(currentQ.question_text);
-                if (parsed._type === 'complex' && parsed.statements) {
+                if (parsed._type === 'complex' && Array.isArray(parsed.statements)) {
                   statements = parsed.statements;
+                } else if (parsed._type === 'multilang' && Array.isArray(parsed.statements)) {
+                  statements = parsed.statements.map((st: any) =>
+                    st?.[activeLang] || st?.[availableLangs[0]] || Object.values(st || {}).find(Boolean) || ""
+                  );
                 }
               }
             } catch(e) {}
             
             if (statements.length > 0) {
               return (
-                <div className="mb-8 space-y-3 pl-4 border-l-4 border-indigo-200">
+                <div className={`mb-8 space-y-3 ${isRtlLanguage(activeLang) ? "pr-4 border-r-4" : "pl-4 border-l-4"} border-indigo-200`}>
                   {statements.map((stmt, sIndex) => (
                     <div key={sIndex} className="flex items-start gap-3">
                       <span className="text-sm font-bold text-slate-500 shrink-0 uppercase w-6 mt-0.5">
@@ -769,7 +873,7 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
                   onClick={() =>
                     setAnswers({ ...answers, [currentQ.id]: opt.id })
                   }
-                  className={`w-full text-left p-4 sm:p-5 rounded-2xl border-2 transition-all duration-200 relative overflow-hidden group active:scale-[0.99] ${isSelected
+                  className={`w-full ${isRtlLanguage(activeLang) ? "text-right" : "text-left"} p-4 sm:p-5 rounded-2xl border-2 transition-all duration-200 relative overflow-hidden group active:scale-[0.99] ${isSelected
                     ? "border-transparent text-white shadow-lg shadow-blue-500/20"
                     : "border-slate-200 hover:border-blue-200 hover:bg-slate-50 text-slate-700"
                     }`}
@@ -783,7 +887,7 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
                   <div className="relative z-10 flex items-center justify-between gap-4">
 
                     <span className="font-semibold text-[15px] sm:text-base leading-snug">
-                      {opt.option_text}
+                      {getLocalizedText(opt.option_text, activeLang, availableLangs)}
                     </span>
 
                     <div

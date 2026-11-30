@@ -21,26 +21,24 @@ export default async function DashboardPage() {
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) redirect('/login');
 
-  // 2. Fetch Profile for Greeting
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name")
-    .eq("id", user.id)
-    .single();
+  // 2. Fetch Profile, Quizzes, and Submissions in parallel to eliminate sequential waterfall lag
+  const [{ data: profile }, { data: quizzes }, { data: submissions }] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("full_name")
+      .eq("id", user.id)
+      .single(),
+    supabase
+      .from("quizzes")
+      .select("id, title, is_published, created_at")
+      .eq("creator_id", user.id)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("quiz_submissions")
+      .select("id, submitted_at"),
+  ]);
 
   const firstName = profile?.full_name?.split(' ')[0] || "User";
-
-  // 3. Fetch only this user's quizzes for stats
-const { data: quizzes } = await supabase
-  .from("quizzes")
-  .select("id, title, is_published, created_at")
-  .eq("creator_id", user.id)
-  .order("created_at", { ascending: false });
-
-  // 4. Fetch all Submissions (RLS automatically filters this)
-  const { data: submissions } = await supabase
-    .from("quiz_submissions")
-    .select("id, submitted_at");
 
   // --- Calculate Analytics ---
   const totalQuizzes = quizzes?.length || 0;

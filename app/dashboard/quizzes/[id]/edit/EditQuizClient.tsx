@@ -9,6 +9,8 @@ import { QuizState, Question } from "../../new/types";
 
 // Reuse our components from the 'new' folder!
 import QuizSettings from "../../new/components/QuizSettings";
+import LanguageModeSelector from "../../new/components/LanguageModeSelector";
+import BulkUploadTools from "../../new/components/BulkUploadTools";
 import QuestionCard from "../../new/components/QuestionCard";
 import StickySaveBar from "../../new/components/StickySaveBar";
 
@@ -81,6 +83,25 @@ export default function EditQuizClient({ quizId, initialQuizState, initialQuesti
       {/* Modular Components - Loaded with existing data */}
       <QuizSettings quiz={quiz} onChange={setQuiz} />
 
+      <LanguageModeSelector
+        questionMode={quiz.question_mode || "normal"}
+        languages={quiz.languages || ["eng"]}
+        onChangeMode={(mode) =>
+          setQuiz({
+            ...quiz,
+            question_mode: mode,
+            languages: mode === "multilang" && (!quiz.languages || quiz.languages.length === 0) ? ["eng", "mal"] : quiz.languages,
+          })
+        }
+        onChangeLanguages={(langs) => setQuiz({ ...quiz, languages: langs })}
+      />
+
+      <BulkUploadTools
+        languages={quiz.question_mode === "multilang" ? quiz.languages : undefined}
+        onImport={(imported) => setQuestions([...questions, ...imported])}
+        onError={setErrorMsg}
+      />
+
       <div className="space-y-6 font-anek">
         {questions.map((q, index) => (
           <QuestionCard
@@ -88,6 +109,7 @@ export default function EditQuizClient({ quizId, initialQuizState, initialQuesti
             question={q}
             index={index}
             canDelete={questions.length > 1}
+            languages={quiz.question_mode === "multilang" ? quiz.languages : undefined}
             onChange={(updatedQ) => setQuestions(questions.map(old => old.id === q.id ? updatedQ : old))}
             onDelete={() => setQuestions(questions.filter(old => old.id !== q.id))}
           />

@@ -1,6 +1,7 @@
 import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
 import EditQuizClient from "./EditQuizClient";
+import { parseOptionPayload, parseQuestionPayload, LanguageCode } from "@/utils/quizLanguages";
 
 // Updated type signature for params to fix the Next.js 15 build error
 export default async function EditQuizPage({
@@ -36,6 +37,9 @@ export default async function EditQuizPage({
     .order("sort_order", { ascending: true });
 
   // 4. Format the data to match our Frontend Types perfectly
+  const savedLangs: LanguageCode[] = Array.isArray(quiz.languages) && quiz.languages.length > 0 ? quiz.languages : ["eng"];
+  const isMultiLang = savedLangs.length > 1 || questions?.some((q: any) => q.question_text?.includes('"_type":"multilang"') || q.question_text?.includes('"_type": "multilang"'));
+
   const formattedQuizState = {
     title: quiz.title,
     description: quiz.description || "",
@@ -46,38 +50,34 @@ export default async function EditQuizPage({
     is_published: quiz.is_published,
     intro_fields: quiz.intro_fields || [],
     show_results: quiz.show_results !== undefined ? quiz.show_results : true,
+    max_warnings: quiz.max_warnings || 3,
+    candidate_mode: (quiz.candidate_mode as "normal" | "restricted") || "normal",
+    allowed_users: Array.isArray(quiz.allowed_users) ? quiz.allowed_users : [],
+    question_mode: isMultiLang ? ("multilang" as const) : ("normal" as const),
+    languages: savedLangs,
     start_time: quiz.start_time || null,
     end_time: quiz.end_time || null,
   };
 
   const formattedQuestions = questions?.map(q => {
-    let parsedText = q.question_text;
-    let statements: string[] | undefined = undefined;
-
-    try {
-      if (parsedText.startsWith('{') && parsedText.includes('"_type"')) {
-        const parsed = JSON.parse(parsedText);
-        if (parsed._type === 'complex') {
-          parsedText = parsed.text;
-          if (parsed.statements && parsed.statements.length > 0) {
-            statements = parsed.statements;
-          }
-        }
-      }
-    } catch (e) {
-      // ignore
-    }
+    const parsedQ = parseQuestionPayload(q.question_text);
 
     return {
       id: q.id,
-      text: parsedText,
-      statements,
+      text: parsedQ.text,
+      translations: parsedQ.translations,
+      statements: parsedQ.statements,
+      multiStatements: parsedQ.multiStatements,
       points: q.points,
-      options: q.options?.map((o: any) => ({
-        id: o.id,
-        text: o.option_text,
-        isCorrect: o.is_correct
-      })) || []
+      options: q.options?.map((o: any) => {
+        const parsedOpt = parseOptionPayload(o.option_text);
+        return {
+          id: o.id,
+          text: parsedOpt.text,
+          translations: parsedOpt.translations,
+          isCorrect: o.is_correct
+        };
+      }) || []
     };
   }) || [];
 
