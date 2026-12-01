@@ -1,6 +1,8 @@
-import { Trash2, CheckCircle2, Circle, Plus, Award } from "lucide-react";
+import { useRef, useState } from "react";
+import { Trash2, CheckCircle2, Circle, Plus, Award, ImagePlus, X, Loader2 } from "lucide-react";
 import { Question } from "../types";
 import { LANGUAGE_META, LanguageCode } from "@/utils/quizLanguages";
+import { compressImageToWebP } from "@/utils/imageCompressor";
 
 interface Props {
   question: Question;
@@ -19,6 +21,10 @@ export default function QuestionCard({
   onChange,
   onDelete,
 }: Props) {
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const [isCompressingImage, setIsCompressingImage] = useState(false);
+  const [imageSizeKB, setImageSizeKB] = useState<number | null>(null);
+
   const isMultiLang = Boolean(languages && languages.length > 0);
   const activeLangs = languages && languages.length > 0 ? languages : (["eng"] as LanguageCode[]);
 
@@ -126,6 +132,27 @@ export default function QuestionCard({
     }
   };
 
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsCompressingImage(true);
+    try {
+      const { dataUrl, sizeKB } = await compressImageToWebP(file);
+      setImageSizeKB(sizeKB);
+      onChange({ ...question, imageUrl: dataUrl });
+    } catch (err) {
+      alert("Could not process image. Please try another image file.");
+    } finally {
+      setIsCompressingImage(false);
+      if (imageInputRef.current) imageInputRef.current.value = "";
+    }
+  };
+
+  const removeImage = () => {
+    setImageSizeKB(null);
+    onChange({ ...question, imageUrl: undefined });
+  };
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
       <div className="bg-slate-50 border-b border-slate-200 p-4 flex justify-between items-center gap-4">
@@ -199,6 +226,36 @@ export default function QuestionCard({
             onChange={(e) => updateText(e.target.value)}
             className="w-full text-lg font-medium border-b-2 border-slate-200 px-0 py-2 focus:border-blue-600 focus:ring-0 outline-none placeholder:text-slate-300"
           />
+        )}
+
+        {/* QUESTION IMAGE PREVIEW (UNDER QUESTION TEXT) */}
+        {question.imageUrl && (
+          <div className="relative rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-col items-center gap-2">
+            <img
+              src={question.imageUrl}
+              alt={`Question ${index + 1} visual`}
+              className="max-h-64 w-auto object-contain rounded-lg"
+            />
+            <div className="flex items-center gap-3 text-xs">
+              <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
+                WebP {imageSizeKB ? `• ${imageSizeKB} KB` : "Optimized"}
+              </span>
+              <button
+                type="button"
+                onClick={() => imageInputRef.current?.click()}
+                className="font-bold text-blue-600 hover:underline"
+              >
+                Change Image
+              </button>
+              <button
+                type="button"
+                onClick={removeImage}
+                className="font-bold text-red-600 hover:underline flex items-center gap-0.5"
+              >
+                <X className="w-3.5 h-3.5" /> Remove
+              </button>
+            </div>
+          </div>
         )}
 
         {/* STATEMENTS (NORMAL OR MULTILANG) */}
@@ -341,7 +398,14 @@ export default function QuestionCard({
           ))}
         </div>
 
-        <div className="flex gap-6 mt-4 pt-4 border-t border-slate-100">
+        <div className="flex flex-wrap gap-6 mt-4 pt-4 border-t border-slate-100">
+          <input
+            type="file"
+            accept="image/*"
+            className="hidden"
+            ref={imageInputRef}
+            onChange={handleImageUpload}
+          />
           <button
             type="button"
             onClick={addOption}
@@ -355,6 +419,22 @@ export default function QuestionCard({
             className="text-sm font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 transition-colors"
           >
             <Plus className="w-4 h-4" /> Add Sub-Statement (a, b, c)
+          </button>
+          <button
+            type="button"
+            disabled={isCompressingImage}
+            onClick={() => imageInputRef.current?.click()}
+            className="text-sm font-semibold text-emerald-600 hover:text-emerald-700 flex items-center gap-1.5 transition-colors disabled:opacity-50"
+          >
+            {isCompressingImage ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" /> Compressing WebP...
+              </>
+            ) : (
+              <>
+                <ImagePlus className="w-4 h-4" /> {question.imageUrl ? "Change Image" : "Add Image (Auto WebP)"}
+              </>
+            )}
           </button>
         </div>
       </div>

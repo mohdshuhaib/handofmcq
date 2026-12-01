@@ -71,6 +71,7 @@ export default async function EditQuizPage({
       translations: parsedQ.translations,
       statements: parsedQ.statements,
       multiStatements: parsedQ.multiStatements,
+      imageUrl: q.image_url || undefined,
       points: q.points,
       options: q.options?.map((o: any) => {
         const parsedOpt = parseOptionPayload(o.option_text);

@@ -41,7 +41,7 @@ export async function getPublicQuiz(quizId: string) {
   // 2. Fetch Questions and Options
   const { data: questions } = await supabase
     .from('questions')
-    .select('id, question_text, points, options(id, question_id, option_text)')
+    .select('id, question_text, image_url, points, options(id, question_id, option_text)')
     .eq('quiz_id', quizId)
     .order('sort_order', { ascending: true });
 

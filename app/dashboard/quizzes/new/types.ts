@@ -11,6 +11,7 @@ export interface Question {
   id: string;
   text: string;
   points: number;
+  imageUrl?: string;
   options: Option[];
   statements?: string[];
   translations?: Partial<Record<LanguageCode, string>>;

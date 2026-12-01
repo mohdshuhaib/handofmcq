@@ -11,7 +11,7 @@ import { LANGUAGE_META, LanguageCode, getLocalizedText, isRtlLanguage } from "@/
 import Link from "next/link";
 
 interface Option { id: string; option_text: string; }
-interface Question { id: string; question_text: string; points: number; options: Option[]; }
+interface Question { id: string; question_text: string; image_url?: string | null; points: number; options: Option[]; }
 interface IntroField { id: string; label: string; type: string; required: boolean; options?: string[]; }
 
 interface Quiz {
@@ -61,6 +61,7 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
     Array.isArray(quiz.languages) && quiz.languages.length > 0 ? quiz.languages : ["eng"];
   const [activeLang, setActiveLang] = useState<LanguageCode>(availableLangs[0]);
   const [showLangMenu, setShowLangMenu] = useState(false);
+  const [zoomedImage, setZoomedImage] = useState<string | null>(null);
 
   const MAX_WARNINGS = quiz.max_warnings && quiz.max_warnings >= 1 && quiz.max_warnings <= 5 ? quiz.max_warnings : 3;
 
@@ -857,6 +858,22 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
             </div>
           </div>
 
+          {/* Question Image (displayed directly under the question text) */}
+          {currentQ.image_url && (
+            <div className="mb-6 flex flex-col items-center">
+              <img
+                src={currentQ.image_url}
+                alt={`Question ${currentQuestionIndex + 1} visual`}
+                onClick={() => setZoomedImage(currentQ.image_url!)}
+                className="max-h-72 sm:max-h-96 w-auto object-contain rounded-2xl border border-slate-200 bg-slate-50 shadow-sm cursor-zoom-in hover:opacity-95 transition-opacity"
+                title="Click to enlarge"
+              />
+              <span className="text-[11px] text-slate-400 font-medium mt-1.5">
+                Tap image to enlarge
+              </span>
+            </div>
+          )}
+
           {/* Sub-statements if it is a complex or multilang question */}
           {(() => {
             let statements: string[] = [];
@@ -969,6 +986,28 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
           </button>
         </div>
       </div>
+
+      {/* --- IMAGE ZOOM MODAL --- */}
+      {zoomedImage && (
+        <div
+          className="fixed inset-0 z-[130] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onClick={() => setZoomedImage(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setZoomedImage(null)}
+            className="absolute top-4 right-4 p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
+          >
+            <X className="w-6 h-6" />
+          </button>
+          <img
+            src={zoomedImage}
+            alt="Enlarged question visual"
+            className="max-w-full max-h-[90vh] object-contain rounded-2xl shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
 
       {/* --- GRID DRAWER MODAL --- */}
       {showGridDrawer && (

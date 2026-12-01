@@ -70,6 +70,7 @@ export async function saveFullQuiz(quizData: any, questionsData: any[]) {
       const questionsToInsert = questionsData.map((q, i) => ({
         quiz_id: newQuiz.id,
         question_text: serializeQuestionPayload(q, isMultiLang, languages),
+        image_url: q.imageUrl || null,
         points: q.points,
         sort_order: i,
       }));
@@ -181,6 +182,7 @@ export async function updateFullQuiz(quizId: string, quizData: any, questionsDat
       id: q.id,
       quiz_id: quizId,
       question_text: serializeQuestionPayload(q, isMultiLang, languages),
+      image_url: q.imageUrl || null,
       points: q.points,
       sort_order: i,
     }));

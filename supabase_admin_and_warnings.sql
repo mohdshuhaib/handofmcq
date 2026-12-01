@@ -27,6 +27,10 @@ ADD COLUMN IF NOT EXISTS default_skip_mark DOUBLE PRECISION DEFAULT 0;
 ALTER TABLE questions
 ALTER COLUMN points TYPE DOUBLE PRECISION USING points::DOUBLE PRECISION;
 
+-- Add compressed WebP image storage column to questions
+ALTER TABLE questions
+ADD COLUMN IF NOT EXISTS image_url TEXT;
+
 ALTER TABLE quiz_submissions
 ALTER COLUMN score TYPE DOUBLE PRECISION USING score::DOUBLE PRECISION;
 
