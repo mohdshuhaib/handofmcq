@@ -42,6 +42,9 @@ export interface QuizState {
   intro_fields: IntroField[];
   show_results: boolean;
   max_warnings?: number;
+  default_correct_mark?: number;
+  default_wrong_mark?: number;
+  default_skip_mark?: number;
   candidate_mode?: 'normal' | 'restricted';
   allowed_users?: AllowedUser[];
   question_mode?: 'normal' | 'multilang';

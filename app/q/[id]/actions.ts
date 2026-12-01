@@ -8,7 +8,7 @@ export async function getPublicQuiz(quizId: string) {
   // 1. Fetch the quiz details
   const { data: quiz, error: quizError } = await supabase
     .from('quizzes')
-    .select('id, title, description, time_limit_seconds, require_password, quiz_password, shuffle_questions, is_published, intro_fields, show_results, max_warnings, candidate_mode, languages, start_time, end_time')
+    .select('id, title, description, time_limit_seconds, require_password, quiz_password, shuffle_questions, is_published, intro_fields, show_results, max_warnings, default_correct_mark, default_wrong_mark, default_skip_mark, candidate_mode, languages, start_time, end_time')
     .eq('id', quizId)
     .single();
 
@@ -77,32 +77,55 @@ export async function submitQuizAndGrade(
 ) {
   const supabase = await createClient();
 
-  // 1. Fetch the REAL options to grade the test securely on the server
-  const { data: realOptions } = await supabase
-    .from('options')
-    .select('id, question_id, is_correct')
-    .in('question_id', Object.keys(userAnswers));
+  // 1. Fetch Quiz marking settings, Questions, and Options in parallel
+  const answeredQuestionIds = Object.keys(userAnswers);
+  const [{ data: quizConfig }, { data: questions }, { data: realOptions }] = await Promise.all([
+    supabase
+      .from('quizzes')
+      .select('default_correct_mark, default_wrong_mark, default_skip_mark')
+      .eq('id', quizId)
+      .single(),
+    supabase
+      .from('questions')
+      .select('id, points')
+      .eq('quiz_id', quizId),
+    answeredQuestionIds.length > 0
+      ? supabase
+          .from('options')
+          .select('id, question_id, is_correct')
+          .in('question_id', answeredQuestionIds)
+      : Promise.resolve({ data: [] as any[] }),
+  ]);
 
-  const { data: questions } = await supabase
-    .from('questions')
-    .select('id, points')
-    .eq('quiz_id', quizId);
+  if (!questions) return { error: "Failed to grade quiz." };
 
-  if (!realOptions || !questions) return { error: "Failed to grade quiz." };
+  const defaultCorrectMark = Number(quizConfig?.default_correct_mark ?? 1);
+  const wrongMark = Number(quizConfig?.default_wrong_mark ?? 0);
+  const skipMark = Number(quizConfig?.default_skip_mark ?? 0);
 
   let score = 0;
   let totalPoints = 0;
 
-  // 2. Calculate Score
+  // 2. Calculate Score (Correct, Wrong, and Skipped)
   questions.forEach(q => {
-    totalPoints += q.points;
-    const selectedOptionId = userAnswers[q.id];
-    const realOption = realOptions.find(o => o.id === selectedOptionId);
+    const qPoints = Number(q.points ?? defaultCorrectMark);
+    totalPoints += qPoints;
 
-    if (realOption && realOption.is_correct) {
-      score += q.points;
+    const selectedOptionId = userAnswers[q.id];
+    if (!selectedOptionId) {
+      score += skipMark;
+    } else {
+      const realOption = realOptions?.find(o => o.id === selectedOptionId);
+      if (realOption && realOption.is_correct) {
+        score += qPoints;
+      } else {
+        score += wrongMark;
+      }
     }
   });
+
+  score = Math.round(score * 100) / 100;
+  totalPoints = Math.round(totalPoints * 100) / 100;
 
   // 3. Save to Database
   const { error } = await supabase

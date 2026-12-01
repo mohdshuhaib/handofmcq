@@ -33,7 +33,7 @@ export default function EditQuizClient({ quizId, initialQuizState, initialQuesti
     setQuestions([...questions, {
       id: crypto.randomUUID(),
       text: "",
-      points: 1,
+      points: quiz.default_correct_mark ?? 1,
       options: [
         { id: crypto.randomUUID(), text: "", isCorrect: true },
         { id: crypto.randomUUID(), text: "", isCorrect: false },
@@ -81,7 +81,13 @@ export default function EditQuizClient({ quizId, initialQuizState, initialQuesti
       )}
 
       {/* Modular Components - Loaded with existing data */}
-      <QuizSettings quiz={quiz} onChange={setQuiz} />
+      <QuizSettings
+        quiz={quiz}
+        onChange={setQuiz}
+        onApplyDefaultMarkToAll={(mark) =>
+          setQuestions(questions.map((q) => ({ ...q, points: mark })))
+        }
+      />
 
       <LanguageModeSelector
         questionMode={quiz.question_mode || "normal"}

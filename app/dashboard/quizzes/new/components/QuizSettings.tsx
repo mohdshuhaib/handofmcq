@@ -6,9 +6,10 @@ import { QuizState, IntroField, AllowedUser } from "../types";
 interface Props {
   quiz: QuizState;
   onChange: (quiz: QuizState) => void;
+  onApplyDefaultMarkToAll?: (mark: number) => void;
 }
 
-export default function QuizSettings({ quiz, onChange }: Props) {
+export default function QuizSettings({ quiz, onChange, onApplyDefaultMarkToAll }: Props) {
   const [newUserId, setNewUserId] = useState("");
   const [newUserName, setNewUserName] = useState("");
   const [newUserCollege, setNewUserCollege] = useState("");
@@ -219,6 +220,71 @@ export default function QuizSettings({ quiz, onChange }: Props) {
               <p className="text-xs text-slate-500 mt-1">
                 Auto-submits the exam if a participant reaches this many tab-switch warnings.
               </p>
+            </div>
+          </div>
+
+          {/* --- MARKING SYSTEM SECTION --- */}
+          <div className="pt-4 border-t border-slate-100">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+              <div>
+                <label className="block text-sm font-bold text-slate-800">
+                  Marking System (Correct / Wrong / Skip)
+                </label>
+                <p className="text-xs text-slate-500">
+                  Set default marks for correct, wrong (negative), and skipped questions.
+                </p>
+              </div>
+              {onApplyDefaultMarkToAll && (
+                <button
+                  type="button"
+                  onClick={() => onApplyDefaultMarkToAll(quiz.default_correct_mark ?? 1)}
+                  className="text-xs font-bold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors self-start sm:self-auto"
+                >
+                  Apply Correct Mark to All Questions
+                </button>
+              )}
+            </div>
+
+            <div className="grid sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-green-700 mb-1">
+                  Correct Answer Mark
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={quiz.default_correct_mark ?? 1}
+                  onChange={e => updateField("default_correct_mark", e.target.value === "" ? 1 : parseFloat(e.target.value))}
+                  className="w-full rounded-lg border border-green-300 bg-green-50/40 px-3 py-2 text-sm font-bold text-slate-900 focus:border-green-600 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-red-600 mb-1">
+                  Wrong Answer Mark (e.g. -1 or 0)
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  value={quiz.default_wrong_mark ?? 0}
+                  onChange={e => updateField("default_wrong_mark", e.target.value === "" ? 0 : parseFloat(e.target.value))}
+                  className="w-full rounded-lg border border-red-200 bg-red-50/30 px-3 py-2 text-sm font-bold text-slate-900 focus:border-red-500 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-amber-700 mb-1">
+                  Skipped Question Mark (e.g. 0 or -1)
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  value={quiz.default_skip_mark ?? 0}
+                  onChange={e => updateField("default_skip_mark", e.target.value === "" ? 0 : parseFloat(e.target.value))}
+                  className="w-full rounded-lg border border-amber-200 bg-amber-50/30 px-3 py-2 text-sm font-bold text-slate-900 focus:border-amber-500 outline-none"
+                />
+              </div>
             </div>
           </div>
 

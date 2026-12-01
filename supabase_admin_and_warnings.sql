@@ -14,6 +14,25 @@ ADD COLUMN IF NOT EXISTS allowed_users JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE quizzes
 ADD COLUMN IF NOT EXISTS languages JSONB DEFAULT '["eng"]'::jsonb;
 
+ALTER TABLE quizzes
+ADD COLUMN IF NOT EXISTS default_correct_mark DOUBLE PRECISION DEFAULT 1;
+
+ALTER TABLE quizzes
+ADD COLUMN IF NOT EXISTS default_wrong_mark DOUBLE PRECISION DEFAULT 0;
+
+ALTER TABLE quizzes
+ADD COLUMN IF NOT EXISTS default_skip_mark DOUBLE PRECISION DEFAULT 0;
+
+-- Allow fractional/negative marks in questions and submissions
+ALTER TABLE questions
+ALTER COLUMN points TYPE DOUBLE PRECISION USING points::DOUBLE PRECISION;
+
+ALTER TABLE quiz_submissions
+ALTER COLUMN score TYPE DOUBLE PRECISION USING score::DOUBLE PRECISION;
+
+ALTER TABLE quiz_submissions
+ALTER COLUMN total_points TYPE DOUBLE PRECISION USING total_points::DOUBLE PRECISION;
+
 -- 2. Grant Super Admin (mcqadmin@gmail.com) full read/delete access via RLS policies
 DO $$
 BEGIN

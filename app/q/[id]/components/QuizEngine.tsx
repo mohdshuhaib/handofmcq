@@ -24,6 +24,9 @@ interface Quiz {
   intro_fields?: IntroField[] | null;
   show_results: boolean;
   max_warnings?: number | null;
+  default_correct_mark?: number | null;
+  default_wrong_mark?: number | null;
+  default_skip_mark?: number | null;
   candidate_mode?: 'normal' | 'restricted' | null;
   languages?: LanguageCode[] | null;
 }
@@ -493,14 +496,42 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
                   </div>
                 </div>
 
+                <div className="flex items-start gap-4 p-4 rounded-2xl bg-blue-50/60 border border-blue-200/60">
+                  <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                    <Award className="w-5 h-5" />
+                  </div>
+                  <div className="flex-1">
+                    <h4 className="font-bold text-slate-900">Marking System</h4>
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      <span className="px-2.5 py-1 rounded-lg bg-green-100 text-green-800 text-xs font-bold">
+                        Correct: +{quiz.default_correct_mark ?? 1}
+                      </span>
+                      <span className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                        (quiz.default_wrong_mark ?? 0) < 0
+                          ? "bg-red-100 text-red-700"
+                          : "bg-slate-200 text-slate-700"
+                      }`}>
+                        Wrong: {quiz.default_wrong_mark ?? 0}
+                      </span>
+                      <span className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                        (quiz.default_skip_mark ?? 0) < 0
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-slate-200 text-slate-700"
+                      }`}>
+                        Skipped: {quiz.default_skip_mark ?? 0}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="flex items-start gap-4 p-4 rounded-2xl bg-orange-50/80 border border-orange-200/70">
                   <div className="w-10 h-10 rounded-full bg-orange-200 text-orange-700 flex items-center justify-center shrink-0">
                     <AlertTriangle className="w-5 h-5" />
                   </div>
                   <div>
-                    <h4 className="font-bold text-slate-900">Anti-Cheat Enabled</h4>
+                    <h4 className="font-bold text-slate-900">Anti-Cheat & Tab Switching Warnings</h4>
                     <p className="text-sm text-slate-600 font-medium mt-0.5">
-                      Switching tabs, using shortcuts, or screenshots will trigger a warning. Max {MAX_WARNINGS} warnings allowed.
+                      Switching tabs, using shortcuts, or screenshots will trigger a warning. Maximum <span className="font-bold text-orange-800">{MAX_WARNINGS} warning{MAX_WARNINGS !== 1 ? "s" : ""}</span> allowed before your test auto-submits.
                     </p>
                   </div>
                 </div>

@@ -21,6 +21,7 @@ export default function CreateQuizPage() {
   const [quiz, setQuiz] = useState<QuizState>({
     title: "", description: "", time_limit_seconds: null, require_password: false,
     quiz_password: "", shuffle_questions: false, show_results: true, max_warnings: 3,
+    default_correct_mark: 1, default_wrong_mark: 0, default_skip_mark: 0,
     candidate_mode: "normal", allowed_users: [], question_mode: "normal", languages: ["eng"],
     is_published: false, intro_fields: [],
     start_time: null, end_time: null
@@ -36,7 +37,7 @@ export default function CreateQuizPage() {
 
   const addManualQuestion = () => {
     setQuestions([...questions, {
-      id: crypto.randomUUID(), text: "", points: 1, // Default points is 1
+      id: crypto.randomUUID(), text: "", points: quiz.default_correct_mark ?? 1,
       options: [
         { id: crypto.randomUUID(), text: "", isCorrect: true },
         { id: crypto.randomUUID(), text: "", isCorrect: false },
@@ -89,7 +90,13 @@ export default function CreateQuizPage() {
       )}
 
       {/* Modular Components */}
-      <QuizSettings quiz={quiz} onChange={setQuiz} />
+      <QuizSettings
+        quiz={quiz}
+        onChange={setQuiz}
+        onApplyDefaultMarkToAll={(mark) =>
+          setQuestions(questions.map((q) => ({ ...q, points: mark })))
+        }
+      />
 
       <LanguageModeSelector
         questionMode={quiz.question_mode || "normal"}

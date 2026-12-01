@@ -51,6 +51,9 @@ export async function saveFullQuiz(quizData: any, questionsData: any[]) {
         intro_fields: quizData.intro_fields || [],
         show_results: quizData.show_results !== undefined ? quizData.show_results : true,
         max_warnings: quizData.max_warnings || 3,
+        default_correct_mark: quizData.default_correct_mark ?? 1,
+        default_wrong_mark: quizData.default_wrong_mark ?? 0,
+        default_skip_mark: quizData.default_skip_mark ?? 0,
         candidate_mode: quizData.candidate_mode || 'normal',
         allowed_users: quizData.allowed_users || [],
         languages: languages,
@@ -148,6 +151,9 @@ export async function updateFullQuiz(quizId: string, quizData: any, questionsDat
         intro_fields: quizData.intro_fields || [],
         show_results: quizData.show_results !== undefined ? quizData.show_results : true,
         max_warnings: quizData.max_warnings || 3,
+        default_correct_mark: quizData.default_correct_mark ?? 1,
+        default_wrong_mark: quizData.default_wrong_mark ?? 0,
+        default_skip_mark: quizData.default_skip_mark ?? 0,
         candidate_mode: quizData.candidate_mode || 'normal',
         allowed_users: quizData.allowed_users || [],
         languages: languages,
@@ -220,6 +226,10 @@ export async function updateFullQuiz(quizId: string, quizData: any, questionsDat
     if (subFetchErr) console.error("Auto-Regrade fetch error:", subFetchErr);
 
     if (submissions && submissions.length > 0) {
+      const wrongMark = Number(quizData.default_wrong_mark ?? 0);
+      const skipMark = Number(quizData.default_skip_mark ?? 0);
+      const defaultCorrectMark = Number(quizData.default_correct_mark ?? 1);
+
       await Promise.all(
         submissions.map(async (sub) => {
           let newScore = 0;
@@ -227,16 +237,23 @@ export async function updateFullQuiz(quizId: string, quizData: any, questionsDat
 
           // Regrade based on the fresh data from the UI
           questionsData.forEach((q: any) => {
-            const pointValue = q.points || 1;
+            const pointValue = Number(q.points || defaultCorrectMark);
             newTotalPoints += pointValue;
 
-            const selectedOptionId = sub.answers[q.id];
+            const selectedOptionId = sub.answers?.[q.id];
             const correctOption = q.options.find((o: any) => o.isCorrect === true);
 
-            if (selectedOptionId && correctOption && selectedOptionId === correctOption.id) {
+            if (!selectedOptionId) {
+              newScore += skipMark;
+            } else if (correctOption && selectedOptionId === correctOption.id) {
               newScore += pointValue;
+            } else {
+              newScore += wrongMark;
             }
           });
+
+          newScore = Math.round(newScore * 100) / 100;
+          newTotalPoints = Math.round(newTotalPoints * 100) / 100;
 
           // Push corrected scores back to DB
           const { error: updateErr } = await supabase
