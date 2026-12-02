@@ -79,6 +79,19 @@ BEGIN
       USING ((auth.jwt() ->> 'email') = 'mcqadmin@gmail.com')
       WITH CHECK ((auth.jwt() ->> 'email') = 'mcqadmin@gmail.com');
   END IF;
+
+  -- Allow quiz creators to delete submissions belonging to their own quizzes
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'quiz_submissions' AND policyname = 'Creators can delete submissions of their quizzes') THEN
+    CREATE POLICY "Creators can delete submissions of their quizzes" ON quiz_submissions
+      FOR DELETE TO authenticated
+      USING (
+        EXISTS (
+          SELECT 1 FROM quizzes
+          WHERE quizzes.id = quiz_submissions.quiz_id
+            AND quizzes.creator_id = auth.uid()
+        )
+      );
+  END IF;
 END $$;
 
 -- 3. Secure RPC for Super Admin to list auth.users (for complete user visibility & orphan detection)

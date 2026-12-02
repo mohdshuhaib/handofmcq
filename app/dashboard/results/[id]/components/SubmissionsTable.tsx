@@ -2,9 +2,20 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Clock, XCircle, Search, Medal, ChevronLeft, ChevronRight, Trash2, Loader2 } from "lucide-react";
 import { deleteSubmission } from "../actions";
+import { runNetworkSafeAction } from "@/utils/networkSafeAction";
 
 // FIX: Add 'quiz' to the props interface to map IDs back to labels
-export default function SubmissionsTable({ submissions, questions, quiz }: { submissions: any[], questions: any[], quiz: any }) {
+export default function SubmissionsTable({
+  submissions,
+  questions,
+  quiz,
+  onDeleted,
+}: {
+  submissions: any[];
+  questions: any[];
+  quiz: any;
+  onDeleted?: (id: string) => void;
+}) {
   const router = useRouter();
   const [selectedSub, setSelectedSub] = useState<any | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
@@ -13,15 +24,25 @@ export default function SubmissionsTable({ submissions, questions, quiz }: { sub
   const handleDeleteOne = async () => {
     if (!deleteTarget) return;
     setIsDeleting(true);
-    const res = await deleteSubmission(quiz.id, deleteTarget.id);
-    if (res.error) {
-      alert(res.error);
-    } else {
-      setDeleteTarget(null);
-      if (selectedSub?.id === deleteTarget.id) setSelectedSub(null);
-      router.refresh();
+    try {
+      const res = await runNetworkSafeAction(
+        () => deleteSubmission(quiz.id, deleteTarget.id),
+        { timeoutMs: 15000 }
+      );
+      if (res.error) {
+        alert(res.error);
+      } else {
+        const deletedId = deleteTarget.id;
+        setDeleteTarget(null);
+        if (selectedSub?.id === deletedId) setSelectedSub(null);
+        onDeleted?.(deletedId);
+        router.refresh();
+      }
+    } catch (err: any) {
+      alert(err?.message || "Failed to delete result.");
+    } finally {
+      setIsDeleting(false);
     }
-    setIsDeleting(false);
   };
   
   // Pagination State

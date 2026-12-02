@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Trash2, AlertTriangle, Loader2 } from "lucide-react";
 import * as XLSX from "xlsx";
@@ -8,6 +8,7 @@ import StatCards from "./StatCards";
 import SubmissionsTable from "./SubmissionsTable";
 import QuestionAnalytics from "./QuestionAnalytics";
 import { deleteAllSubmissions } from "../actions";
+import { runNetworkSafeAction } from "@/utils/networkSafeAction";
 
 interface Props {
   quiz: any;
@@ -17,31 +18,42 @@ interface Props {
 
 export default function ResultsClient({ quiz, submissions, questions }: Props) {
   const router = useRouter();
+  const [localSubmissions, setLocalSubmissions] = useState<any[]>(submissions);
   const [showDeleteAllModal, setShowDeleteAllModal] = useState(false);
   const [isDeletingAll, setIsDeletingAll] = useState(false);
 
+  useEffect(() => {
+    setLocalSubmissions(submissions);
+  }, [submissions]);
+
   const handleDeleteAll = async () => {
     setIsDeletingAll(true);
-    const res = await deleteAllSubmissions(quiz.id);
-    if (res.error) {
-      alert(res.error);
-    } else {
-      setShowDeleteAllModal(false);
-      router.refresh();
+    try {
+      const res = await runNetworkSafeAction(() => deleteAllSubmissions(quiz.id), { timeoutMs: 15000 });
+      if (res.error) {
+        alert(res.error);
+      } else {
+        setLocalSubmissions([]);
+        setShowDeleteAllModal(false);
+        router.refresh();
+      }
+    } catch (err: any) {
+      alert(err?.message || "Failed to delete all results.");
+    } finally {
+      setIsDeletingAll(false);
     }
-    setIsDeletingAll(false);
   };
 
   // RANKING LOGIC: Sort by Score (Desc), then by Time Taken (Asc)
   const rankedSubmissions = useMemo(() => {
-    return [...submissions]
+    return [...localSubmissions]
       .sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score; // Highest score first
         // Tie-breaker: Lowest time first
         return (a.time_taken_seconds || 999999) - (b.time_taken_seconds || 999999);
       })
       .map((sub, index) => ({ ...sub, rank: index + 1 })); // Assign Rank 1, 2, 3...
-  }, [submissions]);
+  }, [localSubmissions]);
 
   const handleExportToExcel = () => {
     const excelData = rankedSubmissions.map(sub => {
@@ -148,7 +160,14 @@ export default function ResultsClient({ quiz, submissions, questions }: Props) {
 
       <h2 className="text-xl font-bold text-slate-900 mb-4 mt-8">Live Leaderboard</h2>
       {/* Pass the quiz object here so we can read the field labels! */}
-      <SubmissionsTable submissions={rankedSubmissions} questions={questions} quiz={quiz} />
+      <SubmissionsTable
+        submissions={rankedSubmissions}
+        questions={questions}
+        quiz={quiz}
+        onDeleted={(deletedId) =>
+          setLocalSubmissions((prev) => prev.filter((s) => s.id !== deletedId))
+        }
+      />
 
       <div className="mt-12">
         <QuestionAnalytics questions={questions} submissions={rankedSubmissions} />

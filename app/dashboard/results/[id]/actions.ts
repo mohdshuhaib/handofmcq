@@ -1,7 +1,19 @@
 'use server'
 
 import { createClient } from "@/utils/supabase/server";
+import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
+
+function getAdminOrUserClient(fallbackClient: any) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (url && serviceKey) {
+    return createSupabaseAdmin(url, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+  }
+  return fallbackClient;
+}
 
 export async function deleteSubmission(quizId: string, submissionId: string) {
   const supabase = await createClient();
@@ -22,13 +34,22 @@ export async function deleteSubmission(quizId: string, submissionId: string) {
       return { error: "Unauthorized: You do not own this quiz." };
     }
 
-    const { error } = await supabase
+    const db = getAdminOrUserClient(supabase);
+    const { data: deletedRows, error } = await db
       .from("quiz_submissions")
       .delete()
       .eq("id", submissionId)
-      .eq("quiz_id", quizId);
+      .eq("quiz_id", quizId)
+      .select("id");
 
     if (error) throw error;
+
+    if (!deletedRows || deletedRows.length === 0) {
+      return {
+        error:
+          "Database blocked deleting this result (missing DELETE RLS policy on quiz_submissions). Please run supabase_admin_and_warnings.sql in your Supabase SQL Editor.",
+      };
+    }
 
     revalidatePath(`/dashboard/results/${quizId}`);
     revalidatePath("/dashboard");
@@ -58,12 +79,21 @@ export async function deleteAllSubmissions(quizId: string) {
       return { error: "Unauthorized: You do not own this quiz." };
     }
 
-    const { error } = await supabase
+    const db = getAdminOrUserClient(supabase);
+    const { data: deletedRows, error } = await db
       .from("quiz_submissions")
       .delete()
-      .eq("quiz_id", quizId);
+      .eq("quiz_id", quizId)
+      .select("id");
 
     if (error) throw error;
+
+    if (!deletedRows || deletedRows.length === 0) {
+      return {
+        error:
+          "Database blocked deleting results (missing DELETE RLS policy on quiz_submissions). Please run supabase_admin_and_warnings.sql in your Supabase SQL Editor.",
+      };
+    }
 
     revalidatePath(`/dashboard/results/${quizId}`);
     revalidatePath("/dashboard");
