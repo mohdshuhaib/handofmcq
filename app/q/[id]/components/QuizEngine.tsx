@@ -116,7 +116,7 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
     try {
       const res = await runNetworkSafeAction(
         () => submitQuizAndGrade(quiz.id, respondentName, answers, warnings, introDetails, timeTakenSeconds),
-        { timeoutMs: 18000, signal: controller.signal }
+        { timeoutMs: 45000, signal: controller.signal }
       );
 
       if (res.success) {

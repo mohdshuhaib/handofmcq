@@ -67,7 +67,7 @@ export default function CreateQuizPage() {
     try {
       const result = await runNetworkSafeAction(
         () => saveFullQuiz({ ...quiz, is_published: isPublished }, questions),
-        { timeoutMs: 25000, signal: controller.signal }
+        { timeoutMs: 90000, signal: controller.signal }
       );
 
       if (result.error) {

@@ -192,24 +192,29 @@ export async function updateFullQuiz(quizId: string, quizData: any, questionsDat
       .upsert(questionsToUpsert, { onConflict: 'id' });
     if (qError) throw qError;
 
-    const allOptionsToUpsert = [];
+    const allOptionsToUpsert: any[] = [];
+    const allCurrentOptionIds: string[] = [];
+    const allQuestionIdsForOptCleanup: string[] = [];
+
     for (const q of questionsData) {
-      const currentOptionIds = q.options.map((opt: any) => opt.id);
-      if (currentOptionIds.length > 0) {
-         await supabase
-          .from('options')
-          .delete()
-          .eq('question_id', q.id)
-          .not('id', 'in', `(${currentOptionIds.join(',')})`);
-      }
-      
-      const optionsToUpsert = q.options.map((opt: any) => ({
-        id: opt.id,
-        question_id: q.id,
-        option_text: serializeOptionPayload(opt, isMultiLang, languages),
-        is_correct: opt.isCorrect,
-      }));
-      allOptionsToUpsert.push(...optionsToUpsert);
+      allQuestionIdsForOptCleanup.push(q.id);
+      q.options.forEach((opt: any) => {
+        allCurrentOptionIds.push(opt.id);
+        allOptionsToUpsert.push({
+          id: opt.id,
+          question_id: q.id,
+          option_text: serializeOptionPayload(opt, isMultiLang, languages),
+          is_correct: opt.isCorrect,
+        });
+      });
+    }
+
+    if (allQuestionIdsForOptCleanup.length > 0 && allCurrentOptionIds.length > 0) {
+      await supabase
+        .from('options')
+        .delete()
+        .in('question_id', allQuestionIdsForOptCleanup)
+        .not('id', 'in', `(${allCurrentOptionIds.join(',')})`);
     }
 
     if (allOptionsToUpsert.length > 0) {
