@@ -50,6 +50,7 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
   const [warningModal, setWarningModal] = useState<{ show: boolean, currentCount: number } | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isForcedSubmit, setIsForcedSubmit] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const submitAbortRef = useRef<AbortController | null>(null);
   const [result, setResult] = useState<{ score: number; total: number } | null>(null);
@@ -97,6 +98,7 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
 
   const handleComplete = useCallback(async (forced: boolean = false) => {
     if (isSubmitting) return;
+    if (forced) setIsForcedSubmit(true);
     setIsSubmitting(true);
     setSubmitError("");
     setShowSubmitModal(false);
@@ -678,19 +680,36 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
               <h3 className="text-lg font-black">Submitting Test...</h3>
               <p className="text-xs text-slate-500 mt-1">Please wait while we securely record your answers.</p>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* --- FORCED AUTO-SUBMIT NETWORK RETRY LOCK --- */}
+      {!isSubmitting && isForcedSubmit && submitError && (
+        <div className="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-slate-900/75 backdrop-blur-md p-4">
+          <div className="bg-white text-slate-900 rounded-3xl p-8 shadow-2xl flex flex-col items-center gap-4 max-w-sm w-full text-center border border-red-200">
+            <div className="w-14 h-14 rounded-full bg-red-100 text-red-600 flex items-center justify-center">
+              <AlertTriangle className="w-7 h-7" />
+            </div>
+            <div>
+              <h3 className="text-lg font-black text-slate-900">Exam Ended — Connection Lost</h3>
+              <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                {submitError}
+              </p>
+            </div>
             <button
               type="button"
-              onClick={() => submitAbortRef.current?.abort()}
-              className="mt-1 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
+              onClick={() => handleComplete(true)}
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-sm hover:shadow-lg transition-all active:scale-95"
             >
-              Cancel & Return to Quiz
+              Retry Submit
             </button>
           </div>
         </div>
       )}
 
-      {/* --- NETWORK / SUBMIT ERROR BANNER --- */}
-      {submitError && (
+      {/* --- NETWORK / SUBMIT ERROR BANNER (Manual Submit Only) --- */}
+      {!isForcedSubmit && submitError && (
         <div className="relative z-50 mx-4 mt-3 max-w-3xl sm:mx-auto p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-800 flex items-center justify-between gap-3 shadow-md">
           <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold">
             <AlertTriangle className="w-5 h-5 text-red-600 shrink-0" />
