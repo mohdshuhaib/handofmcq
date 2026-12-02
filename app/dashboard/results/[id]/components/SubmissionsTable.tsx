@@ -1,9 +1,28 @@
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, Clock, XCircle, Search, Medal, ChevronLeft, ChevronRight } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, CheckCircle2, Clock, XCircle, Search, Medal, ChevronLeft, ChevronRight, Trash2, Loader2 } from "lucide-react";
+import { deleteSubmission } from "../actions";
 
 // FIX: Add 'quiz' to the props interface to map IDs back to labels
 export default function SubmissionsTable({ submissions, questions, quiz }: { submissions: any[], questions: any[], quiz: any }) {
+  const router = useRouter();
   const [selectedSub, setSelectedSub] = useState<any | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleDeleteOne = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
+    const res = await deleteSubmission(quiz.id, deleteTarget.id);
+    if (res.error) {
+      alert(res.error);
+    } else {
+      setDeleteTarget(null);
+      if (selectedSub?.id === deleteTarget.id) setSelectedSub(null);
+      router.refresh();
+    }
+    setIsDeleting(false);
+  };
   
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
@@ -94,9 +113,18 @@ export default function SubmissionsTable({ submissions, questions, quiz }: { sub
                       )}
                     </td>
                     <td className="p-4 text-right">
-                      <button onClick={() => setSelectedSub(sub)} className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors">
-                        <Search className="w-4 h-4" /> View Paper
-                      </button>
+                      <div className="inline-flex items-center gap-2">
+                        <button onClick={() => setSelectedSub(sub)} className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors">
+                          <Search className="w-4 h-4" /> View Paper
+                        </button>
+                        <button
+                          onClick={() => setDeleteTarget(sub)}
+                          className="inline-flex items-center gap-1 text-sm font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 p-1.5 rounded-lg transition-colors"
+                          title="Delete Result"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -133,6 +161,43 @@ export default function SubmissionsTable({ submissions, questions, quiz }: { sub
           </div>
         )}
       </div>
+
+      {/* --- DELETE SINGLE RESULT MODAL --- */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200">
+            <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mb-4">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <h3 className="text-xl font-black text-slate-900">Delete Result?</h3>
+            <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+              Are you sure you want to permanently delete the result for <strong>{deleteTarget.respondent_name}</strong> ({deleteTarget.score} / {deleteTarget.total_points})? This cannot be undone.
+            </p>
+            <div className="flex gap-3 mt-6">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={isDeleting}
+                className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteOne}
+                disabled={isDeleting}
+                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-70"
+              >
+                {isDeleting ? (
+                  <><Loader2 className="w-4 h-4 animate-spin" /> Deleting...</>
+                ) : (
+                  "Delete"
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* --- RESPONDENT PAPER MODAL --- */}
       {selectedSub && (

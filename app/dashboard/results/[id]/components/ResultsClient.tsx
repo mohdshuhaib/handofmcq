@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo } from "react";
-import { Download } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Download, Trash2, AlertTriangle, Loader2 } from "lucide-react";
 import * as XLSX from "xlsx";
 import StatCards from "./StatCards";
 import SubmissionsTable from "./SubmissionsTable";
 import QuestionAnalytics from "./QuestionAnalytics";
+import { deleteAllSubmissions } from "../actions";
 
 interface Props {
   quiz: any;
@@ -14,6 +16,21 @@ interface Props {
 }
 
 export default function ResultsClient({ quiz, submissions, questions }: Props) {
+  const router = useRouter();
+  const [showDeleteAllModal, setShowDeleteAllModal] = useState(false);
+  const [isDeletingAll, setIsDeletingAll] = useState(false);
+
+  const handleDeleteAll = async () => {
+    setIsDeletingAll(true);
+    const res = await deleteAllSubmissions(quiz.id);
+    if (res.error) {
+      alert(res.error);
+    } else {
+      setShowDeleteAllModal(false);
+      router.refresh();
+    }
+    setIsDeletingAll(false);
+  };
 
   // RANKING LOGIC: Sort by Score (Desc), then by Time Taken (Asc)
   const rankedSubmissions = useMemo(() => {
@@ -73,7 +90,14 @@ export default function ResultsClient({ quiz, submissions, questions }: Props) {
 
   return (
     <div>
-      <div className="flex justify-end mb-6">
+      <div className="flex flex-wrap justify-end gap-3 mb-6">
+        <button
+          onClick={() => setShowDeleteAllModal(true)}
+          disabled={submissions.length === 0}
+          className="flex items-center gap-2 px-4 py-2.5 bg-red-50 text-red-600 border border-red-200 text-sm font-semibold rounded-lg hover:bg-red-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+        >
+          <Trash2 className="w-4 h-4" /> Delete All Results
+        </button>
         <button
           onClick={handleExportToExcel}
           disabled={submissions.length === 0}
@@ -82,6 +106,43 @@ export default function ResultsClient({ quiz, submissions, questions }: Props) {
           <Download className="w-4 h-4" /> Export Leaderboard
         </button>
       </div>
+
+      {/* Delete All Confirmation Modal */}
+      {showDeleteAllModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200">
+            <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mb-4">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <h3 className="text-xl font-black text-slate-900">Delete All Results?</h3>
+            <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+              This will permanently delete all <strong>{submissions.length}</strong> submission(s) for <strong>{quiz.title}</strong> from the database. This action cannot be undone.
+            </p>
+            <div className="flex gap-3 mt-6">
+              <button
+                type="button"
+                onClick={() => setShowDeleteAllModal(false)}
+                disabled={isDeletingAll}
+                className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteAll}
+                disabled={isDeletingAll}
+                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-70"
+              >
+                {isDeletingAll ? (
+                  <><Loader2 className="w-4 h-4 animate-spin" /> Deleting...</>
+                ) : (
+                  "Delete All"
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <StatCards submissions={rankedSubmissions} />
 

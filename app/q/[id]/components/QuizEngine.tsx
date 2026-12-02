@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Lock, Clock, AlertTriangle, CheckCircle2, ShieldAlert,
   XCircle, ArrowLeft, ArrowRight, LayoutGrid, Check, Sparkles, X, ChevronRight, Loader2, Award,
@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { submitQuizAndGrade, verifyQuizPassword, verifyCandidateId } from "../actions";
 import { LANGUAGE_META, LanguageCode, getLocalizedText, isRtlLanguage } from "@/utils/quizLanguages";
+import { runNetworkSafeAction } from "@/utils/networkSafeAction";
 import Link from "next/link";
 
 interface Option { id: string; option_text: string; }
@@ -49,8 +50,30 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
   const [warningModal, setWarningModal] = useState<{ show: boolean, currentCount: number } | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const submitAbortRef = useRef<AbortController | null>(null);
   const [result, setResult] = useState<{ score: number; total: number } | null>(null);
   const [introDetails, setIntroDetails] = useState<Record<string, string>>({});
+
+  // Restore saved answers from sessionStorage if page was reloaded accidentally
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(`mcq_draft_answers_${quiz.id}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object") setAnswers(parsed);
+      }
+    } catch {}
+  }, [quiz.id]);
+
+  // Keep answers backed up in sessionStorage during the exam
+  useEffect(() => {
+    if (phase === "active") {
+      try {
+        sessionStorage.setItem(`mcq_draft_answers_${quiz.id}`, JSON.stringify(answers));
+      } catch {}
+    }
+  }, [answers, phase, quiz.id]);
 
   // Restricted Candidate ID Login state
   const [candidateIdInput, setCandidateIdInput] = useState("");
@@ -75,25 +98,39 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
   const handleComplete = useCallback(async (forced: boolean = false) => {
     if (isSubmitting) return;
     setIsSubmitting(true);
+    setSubmitError("");
     setShowSubmitModal(false);
 
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => { });
     }
 
+    const controller = new AbortController();
+    submitAbortRef.current = controller;
+
     const respondentName = getDisplayName();
     const timeTakenSeconds = Math.floor((Date.now() - startTime) / 1000);
 
-    const res = await submitQuizAndGrade(quiz.id, respondentName, answers, warnings, introDetails, timeTakenSeconds);
+    try {
+      const res = await runNetworkSafeAction(
+        () => submitQuizAndGrade(quiz.id, respondentName, answers, warnings, introDetails, timeTakenSeconds),
+        { timeoutMs: 18000, signal: controller.signal }
+      );
 
-    if (res.success) {
-      setResult({ score: res.score!, total: res.totalPoints! });
-      setPhase('finished');
-      setWarningModal(null);
-    } else {
-      alert("Error submitting quiz. Please notify your instructor.");
+      if (res.success) {
+        try { sessionStorage.removeItem(`mcq_draft_answers_${quiz.id}`); } catch {}
+        setResult({ score: res.score!, total: res.totalPoints! });
+        setPhase('finished');
+        setWarningModal(null);
+      } else {
+        setSubmitError(res.error || "Error submitting quiz. Your answers are safe — please try again.");
+      }
+    } catch (err: any) {
+      setSubmitError(err?.message || "Network connection lost. Your answers are preserved — please click Submit again when connected.");
+    } finally {
+      submitAbortRef.current = null;
+      setIsSubmitting(false);
     }
-    setIsSubmitting(false);
   }, [answers, introDetails, isSubmitting, quiz.id, warnings, getDisplayName, startTime]);
 
   // Separate effect to watch the timer
@@ -641,7 +678,31 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
               <h3 className="text-lg font-black">Submitting Test...</h3>
               <p className="text-xs text-slate-500 mt-1">Please wait while we securely record your answers.</p>
             </div>
+            <button
+              type="button"
+              onClick={() => submitAbortRef.current?.abort()}
+              className="mt-1 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
+            >
+              Cancel & Return to Quiz
+            </button>
           </div>
+        </div>
+      )}
+
+      {/* --- NETWORK / SUBMIT ERROR BANNER --- */}
+      {submitError && (
+        <div className="relative z-50 mx-4 mt-3 max-w-3xl sm:mx-auto p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-800 flex items-center justify-between gap-3 shadow-md">
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold">
+            <AlertTriangle className="w-5 h-5 text-red-600 shrink-0" />
+            <span>{submitError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSubmitError("")}
+            className="p-1 rounded-lg hover:bg-red-100 text-red-600 shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
@@ -919,7 +980,15 @@ export default function QuizEngine({ quiz, questions }: { quiz: Quiz, questions:
                 <button
                   key={opt.id}
                   onClick={() =>
-                    setAnswers({ ...answers, [currentQ.id]: opt.id })
+                    setAnswers((prev) => {
+                      const next = { ...prev };
+                      if (next[currentQ.id] === opt.id) {
+                        delete next[currentQ.id];
+                      } else {
+                        next[currentQ.id] = opt.id;
+                      }
+                      return next;
+                    })
                   }
                   className={`w-full ${isRtlLanguage(activeLang) ? "text-right" : "text-left"} p-4 sm:p-5 rounded-2xl border-2 transition-all duration-200 relative overflow-hidden group active:scale-[0.99] ${isSelected
                     ? "border-transparent text-white shadow-lg shadow-blue-500/20"

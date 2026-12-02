@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Plus } from "lucide-react";
 import { updateFullQuiz } from "../../actions";
 import { QuizState, Question } from "../../new/types";
+import { runNetworkSafeAction } from "@/utils/networkSafeAction";
 
 // Reuse our components from the 'new' folder!
 import QuizSettings from "../../new/components/QuizSettings";
@@ -24,6 +25,7 @@ export default function EditQuizClient({ quizId, initialQuizState, initialQuesti
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const saveAbortRef = useRef<AbortController | null>(null);
 
   // Initialize state with the data fetched from the database
   const [quiz, setQuiz] = useState<QuizState>(initialQuizState);
@@ -50,13 +52,28 @@ export default function EditQuizClient({ quizId, initialQuizState, initialQuesti
     setIsSaving(true);
     setErrorMsg("");
 
-    const result = await updateFullQuiz(quizId, { ...quiz, is_published: isPublished }, questions);
+    const controller = new AbortController();
+    saveAbortRef.current = controller;
 
-    if (result.error) {
-      setErrorMsg(result.error);
+    try {
+      const result = await runNetworkSafeAction(
+        () => updateFullQuiz(quizId, { ...quiz, is_published: isPublished }, questions),
+        { timeoutMs: 25000, signal: controller.signal }
+      );
+
+      if (result.error) {
+        setErrorMsg(result.error);
+        setIsSaving(false);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        router.push("/dashboard/quizzes");
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Network connection lost. Your changes are still here — please try saving again.");
       setIsSaving(false);
-    } else {
-      router.push("/dashboard/quizzes");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } finally {
+      saveAbortRef.current = null;
     }
   };
 
@@ -133,6 +150,7 @@ export default function EditQuizClient({ quizId, initialQuizState, initialQuesti
         questionCount={questions.length}
         isSaving={isSaving}
         onSave={handleSave}
+        onCancelSave={() => saveAbortRef.current?.abort()}
       />
 
     </div>

@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Plus } from "lucide-react";
 import { saveFullQuiz } from "../actions";
 import { QuizState, Question } from "./types";
+import { runNetworkSafeAction } from "@/utils/networkSafeAction";
 
 import QuizSettings from "./components/QuizSettings";
 import LanguageModeSelector from "./components/LanguageModeSelector";
@@ -17,6 +18,7 @@ export default function CreateQuizPage() {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const saveAbortRef = useRef<AbortController | null>(null);
 
   const [quiz, setQuiz] = useState<QuizState>({
     title: "", description: "", time_limit_seconds: null, require_password: false,
@@ -59,13 +61,28 @@ export default function CreateQuizPage() {
     setIsSaving(true);
     setErrorMsg("");
 
-    const result = await saveFullQuiz({ ...quiz, is_published: isPublished }, questions);
+    const controller = new AbortController();
+    saveAbortRef.current = controller;
 
-    if (result.error) {
-      setErrorMsg(result.error);
+    try {
+      const result = await runNetworkSafeAction(
+        () => saveFullQuiz({ ...quiz, is_published: isPublished }, questions),
+        { timeoutMs: 25000, signal: controller.signal }
+      );
+
+      if (result.error) {
+        setErrorMsg(result.error);
+        setIsSaving(false);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        router.push("/dashboard/quizzes");
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Network connection lost. Your quiz is still here — please try saving again.");
       setIsSaving(false);
-    } else {
-      router.push("/dashboard/quizzes");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } finally {
+      saveAbortRef.current = null;
     }
   };
 
@@ -142,6 +159,7 @@ export default function CreateQuizPage() {
         questionCount={questions.length}
         isSaving={isSaving}
         onSave={handleSave}
+        onCancelSave={() => saveAbortRef.current?.abort()}
       />
 
     </div>
